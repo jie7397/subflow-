@@ -781,6 +781,9 @@ ${ctxText}
     const ms = rem % 1e3;
     return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")},${String(ms).padStart(3, "0")}`;
   }
+  function sanitizeNoteTitle(rawTitle, fallbackId = "note") {
+    return rawTitle.replace(/[\\/:*?"<>|#^\[\]]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 80) || fallbackId;
+  }
   function buildMarkdownContent(params) {
     const { videoData, starredIds, notes, qaHistory } = params;
     const ytUrl = `https://www.youtube.com/watch?v=${videoData.video_id}`;
@@ -819,7 +822,7 @@ ${ctxText}
         lines.push(`### Q (${qa.timestamp}): ${qa.question}`, "", qa.answer, "");
       }
     }
-    const safeTitle = videoData.title.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 75) || videoData.video_id;
+    const safeTitle = sanitizeNoteTitle(params.customTitle?.trim() || videoData.title, videoData.video_id);
     return {
       noteTitle: safeTitle,
       filename: `${safeTitle}.md`,
@@ -1233,14 +1236,12 @@ ${body}`;
           ui.paneTutor
         ])
       ]);
-      ui.cfgBase = h("input", { className: "sf-input", type: "text", placeholder: "https://api.openai.com/v1 \u6216 https://api.deepseek.com/v1" });
-      ui.cfgKey = h("input", { className: "sf-input", type: "password", placeholder: "sk-..." });
-      ui.cfgModel = h("input", { className: "sf-input", type: "text", placeholder: "gpt-4o-mini / deepseek-chat" });
-      ui.cfgAsrBase = h("input", { className: "sf-input", type: "text", placeholder: "https://api.groq.com/openai/v1" });
-      ui.cfgAsrKey = h("input", { className: "sf-input", type: "password", placeholder: "gsk_... (\u53EF\u9009\uFF0C\u65E0\u539F\u751F\u5B57\u5E55\u8BED\u97F3\u8BC6\u522B\u4F7F\u7528)" });
+      ui.cfgBase = h("input", { className: "sf-input", type: "text", placeholder: "https://api.siliconflow.cn/v1" });
+      ui.cfgKey = h("input", { className: "sf-input", type: "password", placeholder: "sk-... / pk-..." });
+      ui.cfgModel = h("input", { className: "sf-input", type: "text", placeholder: "deepseek-ai/DeepSeek-V4.1-Flash" });
+      ui.cfgAsrBase = h("input", { className: "sf-input", type: "text", placeholder: "https://api.siliconflow.cn/v1" });
+      ui.cfgAsrKey = h("input", { className: "sf-input", type: "password", placeholder: "\u7559\u7A7A\u5219\u9ED8\u8BA4\u590D\u7528\u4E0A\u65B9\u5927\u6A21\u578B Key" });
       ui.cfgAsrModel = h("input", { className: "sf-input", type: "text", placeholder: "FunAudioLLM/SenseVoiceSmall" });
-      ui.cfgFolder = h("input", { className: "sf-input", type: "text", placeholder: "\u53EF\u9009\uFF1A\u5E93\u5185\u5B50\u6587\u4EF6\u5939\u8DEF\u5F84 (\u5982 \u8BFE\u7A0B\u7B14\u8BB0/CS336)" });
-      ui.cfgVault = h("input", { className: "sf-input", type: "text", placeholder: "\u5EFA\u8BAE\u7559\u7A7A\uFF08\u81EA\u52A8\u5199\u5165\u5F53\u524D\u6253\u5F00\u7684\u5E93\uFF09" });
       const applyProviderPreset = (preset) => {
         ui.cfgBase.value = preset.llmBase;
         ui.cfgModel.value = preset.llmModel;
@@ -1332,14 +1333,6 @@ ${body}`;
               ui.cfgAsrKey
             ]),
             h("div", { className: "sf-field" }, [h("label", { text: "\u8BED\u97F3\u8BC6\u522B\u6A21\u578B\u540D\u79F0" }), ui.cfgAsrModel]),
-            h("div", { className: "sf-field" }, [
-              h("label", { text: "Obsidian \u4FDD\u5B58\u5B50\u6587\u4EF6\u5939 (\u53EF\u9009\uFF0C\u81EA\u52A8\u5F52\u6863\u5230\u8BE5\u76EE\u5F55)" }),
-              ui.cfgFolder
-            ]),
-            h("div", { className: "sf-field" }, [
-              h("label", { text: "Obsidian \u9876\u5C42\u4ED3\u5E93\u540D Vault (\u5355\u5E93\u7528\u6237\u8BF7\u7559\u7A7A\uFF01\u4E0D\u8981\u586B\u5B50\u6587\u4EF6\u5939\u540D)" }),
-              ui.cfgVault
-            ]),
             h("div", { style: { display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "6px" } }, [
               h(
                 "button",
@@ -1356,9 +1349,74 @@ ${body}`;
           ])
         ]
       );
+      const onObsKeydown = (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          confirmObsidianExport();
+        }
+      };
+      ui.obsTitle = h("input", {
+        className: "sf-input",
+        type: "text",
+        placeholder: "\u7B14\u8BB0\u6587\u4EF6\u540D",
+        onKeydown: onObsKeydown
+      });
+      ui.obsFolder = h("input", {
+        className: "sf-input",
+        type: "text",
+        placeholder: "\u53EF\u9009\uFF1A\u5E93\u5185\u5B50\u6587\u4EF6\u5939 (\u5982 \u8BFE\u7A0B\u7B14\u8BB0/CS336\uFF0C\u7559\u7A7A\u5219\u5B58\u6839\u76EE\u5F55)",
+        onKeydown: onObsKeydown
+      });
+      ui.obsVault = h("input", {
+        className: "sf-input",
+        type: "text",
+        placeholder: "\u5355\u5E93\u7528\u6237\u8BF7\u4FDD\u6301\u7559\u7A7A\uFF08\u81EA\u52A8\u5199\u5165\u5F53\u524D\u6253\u5F00\u7684\u5E93\uFF09",
+        onKeydown: onObsKeydown
+      });
+      ui.obsidianBackdrop = h(
+        "div",
+        {
+          id: "sf-ext-obs-backdrop",
+          onClick: (e) => {
+            if (e.target === ui.obsidianBackdrop) ui.obsidianBackdrop.classList.remove("sf-open");
+          }
+        },
+        [
+          h("div", { className: "sf-modal" }, [
+            h("div", { style: { fontWeight: "700", fontSize: "15px" }, text: "\u{1F4D3} \u5B58\u5165 Obsidian" }),
+            h("div", {
+              style: { fontSize: "11.5px", color: "#94a3b8", lineHeight: "1.45" },
+              text: "\u81EA\u52A8\u8BB0\u4F4F\u4F60\u4E0A\u6B21\u4F7F\u7528\u7684\u5B50\u6587\u4EF6\u5939\uFF0C\u652F\u6301\u5FAE\u8C03\u7B14\u8BB0\u6807\u9898\uFF0C\u6309\u56DE\u8F66\u5373\u53EF\u76F4\u63A5\u5199\u5165\uFF1A"
+            }),
+            h("div", { className: "sf-field" }, [h("label", { text: "\u7B14\u8BB0\u6587\u4EF6\u540D" }), ui.obsTitle]),
+            h("div", { className: "sf-field" }, [
+              h("label", { text: "\u4FDD\u5B58\u5230\u5B50\u6587\u4EF6\u5939 (\u53EF\u9009\uFF0C\u4E0D\u5B58\u5728\u4F1A\u81EA\u52A8\u521B\u5EFA)" }),
+              ui.obsFolder
+            ]),
+            h("div", { className: "sf-field" }, [
+              h("label", { text: "\u9AD8\u7EA7\uFF1A\u6307\u5B9A\u9876\u5C42\u4ED3\u5E93\u540D Vault (\u5355\u5E93\u7528\u6237\u8BF7\u7559\u7A7A\uFF01\u4E0D\u8981\u586B\u5B50\u6587\u4EF6\u5939\u540D)" }),
+              ui.obsVault
+            ]),
+            h("div", { style: { display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "6px" } }, [
+              h(
+                "button",
+                {
+                  className: "sf-btn",
+                  onClick: () => ui.obsidianBackdrop.classList.remove("sf-open")
+                },
+                ["\u53D6\u6D88"]
+              ),
+              h("button", { className: "sf-btn sf-btn-primary", onClick: confirmObsidianExport }, [
+                "\u7ACB\u5373\u5199\u5165 Obsidian"
+              ])
+            ])
+          ])
+        ]
+      );
       const host = document.body || document.documentElement;
-      if (host && !ui.settingsBackdrop.isConnected) {
-        host.appendChild(ui.settingsBackdrop);
+      if (host) {
+        if (!ui.settingsBackdrop.isConnected) host.appendChild(ui.settingsBackdrop);
+        if (!ui.obsidianBackdrop.isConnected) host.appendChild(ui.obsidianBackdrop);
       }
     }
     async function openSettingsModal() {
@@ -1374,8 +1432,6 @@ ${body}`;
       ui.cfgAsrBase.value = cfg.asrBaseUrl;
       ui.cfgAsrKey.value = cfg.asrApiKey;
       ui.cfgAsrModel.value = cfg.asrModel;
-      ui.cfgFolder.value = cfg.obsidianFolder;
-      ui.cfgVault.value = cfg.obsidianVault;
       ui.settingsBackdrop.classList.add("sf-open");
     }
     async function saveSettingsFromModal() {
@@ -1385,9 +1441,7 @@ ${body}`;
         llmModel: ui.cfgModel.value,
         asrBaseUrl: ui.cfgAsrBase.value,
         asrApiKey: ui.cfgAsrKey.value,
-        asrModel: ui.cfgAsrModel.value,
-        obsidianFolder: ui.cfgFolder.value,
-        obsidianVault: ui.cfgVault.value
+        asrModel: ui.cfgAsrModel.value
       });
       ui.settingsBackdrop.classList.remove("sf-open");
       showToast("\u2705 \u8BBE\u7F6E\u5DF2\u4FDD\u5B58\u5728\u672C\u5730\u6D4F\u89C8\u5668");
@@ -1396,8 +1450,9 @@ ${body}`;
       if (!getWatchVideoId()) return;
       buildUI();
       const host = document.body || document.documentElement;
-      if (host && ui.settingsBackdrop && !ui.settingsBackdrop.isConnected) {
-        host.appendChild(ui.settingsBackdrop);
+      if (host) {
+        if (ui.settingsBackdrop && !ui.settingsBackdrop.isConnected) host.appendChild(ui.settingsBackdrop);
+        if (ui.obsidianBackdrop && !ui.obsidianBackdrop.isConnected) host.appendChild(ui.obsidianBackdrop);
       }
       const moviePlayer = document.getElementById("movie_player");
       if (moviePlayer && ui.playerOverlay.parentElement !== moviePlayer) {
@@ -1898,16 +1953,38 @@ ${body}`;
     }
     async function handleObsidianExport() {
       if (!videoData) return;
+      buildUI();
+      const host = document.body || document.documentElement;
+      if (host && ui.obsidianBackdrop && !ui.obsidianBackdrop.isConnected) {
+        host.appendChild(ui.obsidianBackdrop);
+      }
       const cfg = await getSettings();
+      ui.obsTitle.value = sanitizeNoteTitle(videoData.title, videoData.video_id);
+      ui.obsFolder.value = cfg.obsidianFolder || "";
+      ui.obsVault.value = cfg.obsidianVault || "";
+      ui.obsidianBackdrop.classList.add("sf-open");
+      setTimeout(() => ui.obsFolder.focus(), 40);
+    }
+    async function confirmObsidianExport() {
+      if (!videoData) return;
+      const folderPath = (ui.obsFolder.value || "").trim();
+      const vaultName = (ui.obsVault.value || "").trim();
+      const customTitle = (ui.obsTitle.value || "").trim();
+      await saveSettings({
+        obsidianFolder: folderPath,
+        obsidianVault: vaultName
+      });
+      ui.obsidianBackdrop.classList.remove("sf-open");
       await openInObsidianApp({
         videoData,
         starredIds,
         notes: ui.notesArea?.value || "",
         qaHistory,
-        vaultName: cfg.obsidianVault,
-        folderPath: cfg.obsidianFolder
+        vaultName,
+        folderPath,
+        customTitle
       });
-      showToast("\u{1F4D3} \u5DF2\u901A\u8FC7\u526A\u8D34\u677F\u5B8C\u6574\u5BFC\u5165 Obsidian\uFF01");
+      showToast("\u{1F4D3} \u5DF2\u901A\u8FC7\u526A\u8D34\u677F\u5B8C\u6574\u5199\u5165 Obsidian\uFF01");
     }
     const initVid = getWatchVideoId();
     if (initVid) onVideoChanged(initVid);

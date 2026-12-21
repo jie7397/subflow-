@@ -86,8 +86,6 @@
     el("asr-base").value = cfg.asrBaseUrl;
     el("asr-key").value = cfg.asrApiKey;
     el("asr-model").value = cfg.asrModel;
-    el("folder").value = cfg.obsidianFolder;
-    el("vault").value = cfg.obsidianVault;
   })();
   document.querySelectorAll("[data-preset]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -106,9 +104,7 @@
       llmModel: el("llm-model").value,
       asrBaseUrl: el("asr-base").value,
       asrApiKey: el("asr-key").value,
-      asrModel: el("asr-model").value,
-      obsidianFolder: el("folder").value,
-      obsidianVault: el("vault").value
+      asrModel: el("asr-model").value
     });
     const st = document.getElementById("status");
     if (st) st.textContent = "\u2705 \u5DF2\u4FDD\u5B58\uFF0C\u6253\u5F00 YouTube \u89C6\u9891\u5373\u53EF\u4F7F\u7528\uFF01";

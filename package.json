@@ -1,6 +1,6 @@
 {
   "name": "subflow",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Serverless desktop Chrome/Edge Manifest V3 extension for AI bilingual YouTube subtitles, speech recognition, chapters, AI tutor & Obsidian export",
   "type": "module",
   "scripts": {

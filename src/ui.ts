@@ -3,7 +3,12 @@
  * Zero `innerHTML` calls (100% compliant with YouTube's TrustedHTML policy).
  */
 import { runDirectAudioAsrPipeline, startLiveElementAsr } from "./asr";
-import { downloadBilingualSrt, downloadMarkdownNote, openInObsidianApp } from "./exporter";
+import {
+  downloadBilingualSrt,
+  downloadMarkdownNote,
+  openInObsidianApp,
+  sanitizeNoteTitle,
+} from "./exporter";
 import {
   askContextTutor,
   formatTimestamp,
@@ -387,15 +392,13 @@ export function startSubFlowContentUI(): void {
       ]),
     ]);
 
-    // 4. In-Page Settings Modal (Zero external popup required on Mobile Safari!)
-    ui.cfgBase = h("input", { className: "sf-input", type: "text", placeholder: "https://api.openai.com/v1 或 https://api.deepseek.com/v1" });
-    ui.cfgKey = h("input", { className: "sf-input", type: "password", placeholder: "sk-..." });
-    ui.cfgModel = h("input", { className: "sf-input", type: "text", placeholder: "gpt-4o-mini / deepseek-chat" });
-    ui.cfgAsrBase = h("input", { className: "sf-input", type: "text", placeholder: "https://api.groq.com/openai/v1" });
-    ui.cfgAsrKey = h("input", { className: "sf-input", type: "password", placeholder: "gsk_... (可选，无原生字幕语音识别使用)" });
+    // 4. In-Page API Settings Modal (Focused purely on AI Model & ASR keys)
+    ui.cfgBase = h("input", { className: "sf-input", type: "text", placeholder: "https://api.siliconflow.cn/v1" });
+    ui.cfgKey = h("input", { className: "sf-input", type: "password", placeholder: "sk-... / pk-..." });
+    ui.cfgModel = h("input", { className: "sf-input", type: "text", placeholder: "deepseek-ai/DeepSeek-V4.1-Flash" });
+    ui.cfgAsrBase = h("input", { className: "sf-input", type: "text", placeholder: "https://api.siliconflow.cn/v1" });
+    ui.cfgAsrKey = h("input", { className: "sf-input", type: "password", placeholder: "留空则默认复用上方大模型 Key" });
     ui.cfgAsrModel = h("input", { className: "sf-input", type: "text", placeholder: "FunAudioLLM/SenseVoiceSmall" });
-    ui.cfgFolder = h("input", { className: "sf-input", type: "text", placeholder: "可选：库内子文件夹路径 (如 课程笔记/CS336)" });
-    ui.cfgVault = h("input", { className: "sf-input", type: "text", placeholder: "建议留空（自动写入当前打开的库）" });
 
     const applyProviderPreset = (preset: {
       llmBase: string;
@@ -499,14 +502,6 @@ export function startSubFlowContentUI(): void {
             ui.cfgAsrKey,
           ]),
           h("div", { className: "sf-field" }, [h("label", { text: "语音识别模型名称" }), ui.cfgAsrModel]),
-          h("div", { className: "sf-field" }, [
-            h("label", { text: "Obsidian 保存子文件夹 (可选，自动归档到该目录)" }),
-            ui.cfgFolder,
-          ]),
-          h("div", { className: "sf-field" }, [
-            h("label", { text: "Obsidian 顶层仓库名 Vault (单库用户请留空！不要填子文件夹名)" }),
-            ui.cfgVault,
-          ]),
           h("div", { style: { display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "6px" } }, [
             h(
               "button",
@@ -523,9 +518,78 @@ export function startSubFlowContentUI(): void {
         ]),
       ]
     );
+
+    // 5. On-Demand Obsidian Export Dialog (Only shown when clicking "存入 Obsidian", remembers last folder!)
+    const onObsKeydown = (e: KeyboardEvent) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        confirmObsidianExport();
+      }
+    };
+    ui.obsTitle = h("input", {
+      className: "sf-input",
+      type: "text",
+      placeholder: "笔记文件名",
+      onKeydown: onObsKeydown,
+    });
+    ui.obsFolder = h("input", {
+      className: "sf-input",
+      type: "text",
+      placeholder: "可选：库内子文件夹 (如 课程笔记/CS336，留空则存根目录)",
+      onKeydown: onObsKeydown,
+    });
+    ui.obsVault = h("input", {
+      className: "sf-input",
+      type: "text",
+      placeholder: "单库用户请保持留空（自动写入当前打开的库）",
+      onKeydown: onObsKeydown,
+    });
+
+    ui.obsidianBackdrop = h(
+      "div",
+      {
+        id: "sf-ext-obs-backdrop",
+        onClick: (e: MouseEvent) => {
+          if (e.target === ui.obsidianBackdrop) ui.obsidianBackdrop.classList.remove("sf-open");
+        },
+      },
+      [
+        h("div", { className: "sf-modal" }, [
+          h("div", { style: { fontWeight: "700", fontSize: "15px" }, text: "📓 存入 Obsidian" }),
+          h("div", {
+            style: { fontSize: "11.5px", color: "#94a3b8", lineHeight: "1.45" },
+            text: "自动记住你上次使用的子文件夹，支持微调笔记标题，按回车即可直接写入：",
+          }),
+          h("div", { className: "sf-field" }, [h("label", { text: "笔记文件名" }), ui.obsTitle]),
+          h("div", { className: "sf-field" }, [
+            h("label", { text: "保存到子文件夹 (可选，不存在会自动创建)" }),
+            ui.obsFolder,
+          ]),
+          h("div", { className: "sf-field" }, [
+            h("label", { text: "高级：指定顶层仓库名 Vault (单库用户请留空！不要填子文件夹名)" }),
+            ui.obsVault,
+          ]),
+          h("div", { style: { display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "6px" } }, [
+            h(
+              "button",
+              {
+                className: "sf-btn",
+                onClick: () => ui.obsidianBackdrop.classList.remove("sf-open"),
+              },
+              ["取消"]
+            ),
+            h("button", { className: "sf-btn sf-btn-primary", onClick: confirmObsidianExport }, [
+              "立即写入 Obsidian",
+            ]),
+          ]),
+        ]),
+      ]
+    );
+
     const host = document.body || document.documentElement;
-    if (host && !ui.settingsBackdrop.isConnected) {
-      host.appendChild(ui.settingsBackdrop);
+    if (host) {
+      if (!ui.settingsBackdrop.isConnected) host.appendChild(ui.settingsBackdrop);
+      if (!ui.obsidianBackdrop.isConnected) host.appendChild(ui.obsidianBackdrop);
     }
   }
 
@@ -542,8 +606,6 @@ export function startSubFlowContentUI(): void {
     ui.cfgAsrBase.value = cfg.asrBaseUrl;
     ui.cfgAsrKey.value = cfg.asrApiKey;
     ui.cfgAsrModel.value = cfg.asrModel;
-    ui.cfgFolder.value = cfg.obsidianFolder;
-    ui.cfgVault.value = cfg.obsidianVault;
     ui.settingsBackdrop.classList.add("sf-open");
   }
 
@@ -555,8 +617,6 @@ export function startSubFlowContentUI(): void {
       asrBaseUrl: ui.cfgAsrBase.value,
       asrApiKey: ui.cfgAsrKey.value,
       asrModel: ui.cfgAsrModel.value,
-      obsidianFolder: ui.cfgFolder.value,
-      obsidianVault: ui.cfgVault.value,
     });
     ui.settingsBackdrop.classList.remove("sf-open");
     showToast("✅ 设置已保存在本地浏览器");
@@ -566,8 +626,9 @@ export function startSubFlowContentUI(): void {
     if (!getWatchVideoId()) return;
     buildUI();
     const host = document.body || document.documentElement;
-    if (host && ui.settingsBackdrop && !ui.settingsBackdrop.isConnected) {
-      host.appendChild(ui.settingsBackdrop);
+    if (host) {
+      if (ui.settingsBackdrop && !ui.settingsBackdrop.isConnected) host.appendChild(ui.settingsBackdrop);
+      if (ui.obsidianBackdrop && !ui.obsidianBackdrop.isConnected) host.appendChild(ui.obsidianBackdrop);
     }
 
     const moviePlayer = document.getElementById("movie_player");
@@ -1129,16 +1190,41 @@ export function startSubFlowContentUI(): void {
 
   async function handleObsidianExport() {
     if (!videoData) return;
+    buildUI();
+    const host = document.body || document.documentElement;
+    if (host && ui.obsidianBackdrop && !ui.obsidianBackdrop.isConnected) {
+      host.appendChild(ui.obsidianBackdrop);
+    }
     const cfg = await getSettings();
+    ui.obsTitle.value = sanitizeNoteTitle(videoData.title, videoData.video_id);
+    ui.obsFolder.value = cfg.obsidianFolder || "";
+    ui.obsVault.value = cfg.obsidianVault || "";
+    ui.obsidianBackdrop.classList.add("sf-open");
+    setTimeout(() => ui.obsFolder.focus(), 40);
+  }
+
+  async function confirmObsidianExport() {
+    if (!videoData) return;
+    const folderPath = (ui.obsFolder.value || "").trim();
+    const vaultName = (ui.obsVault.value || "").trim();
+    const customTitle = (ui.obsTitle.value || "").trim();
+
+    await saveSettings({
+      obsidianFolder: folderPath,
+      obsidianVault: vaultName,
+    });
+    ui.obsidianBackdrop.classList.remove("sf-open");
+
     await openInObsidianApp({
       videoData,
       starredIds,
       notes: ui.notesArea?.value || "",
       qaHistory,
-      vaultName: cfg.obsidianVault,
-      folderPath: cfg.obsidianFolder,
+      vaultName,
+      folderPath,
+      customTitle,
     });
-    showToast("📓 已通过剪贴板完整导入 Obsidian！");
+    showToast("📓 已通过剪贴板完整写入 Obsidian！");
   }
 
   const initVid = getWatchVideoId();

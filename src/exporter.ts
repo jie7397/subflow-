@@ -21,11 +21,22 @@ function formatSrtTime(sec: number): string {
   );
 }
 
+export function sanitizeNoteTitle(rawTitle: string, fallbackId = "note"): string {
+  return (
+    rawTitle
+      .replace(/[\\/:*?"<>|#^\[\]]+/g, "-")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 80) || fallbackId
+  );
+}
+
 export function buildMarkdownContent(params: {
   videoData: CachedVideoData;
   starredIds: Set<number>;
   notes: string;
   qaHistory: QARecord[];
+  customTitle?: string;
 }): { filename: string; noteTitle: string; content: string } {
   const { videoData, starredIds, notes, qaHistory } = params;
   const ytUrl = `https://www.youtube.com/watch?v=${videoData.video_id}`;
@@ -69,12 +80,7 @@ export function buildMarkdownContent(params: {
     }
   }
 
-  const safeTitle =
-    videoData.title
-      .replace(/[\\/:*?"<>|]+/g, "-")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 75) || videoData.video_id;
+  const safeTitle = sanitizeNoteTitle(params.customTitle?.trim() || videoData.title, videoData.video_id);
 
   return {
     noteTitle: safeTitle,
@@ -113,6 +119,7 @@ export async function openInObsidianApp(params: {
   qaHistory: QARecord[];
   vaultName?: string;
   folderPath?: string;
+  customTitle?: string;
 }): Promise<void> {
   const { noteTitle, content } = buildMarkdownContent(params);
 
