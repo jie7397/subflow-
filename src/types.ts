@@ -1,0 +1,69 @@
+export interface SubFlowSettings {
+  llmBaseUrl: string;
+  llmApiKey: string;
+  llmModel: string;
+  llmConcurrency: number;
+  asrBaseUrl: string;
+  asrApiKey: string;
+  asrModel: string;
+  obsidianVault: string;
+}
+
+export const DEFAULT_SETTINGS: SubFlowSettings = {
+  llmBaseUrl: "https://api.openai.com/v1",
+  llmApiKey: "",
+  llmModel: "gpt-4o-mini",
+  llmConcurrency: 8,
+  asrBaseUrl: "https://api.groq.com/openai/v1",
+  asrApiKey: "",
+  asrModel: "whisper-large-v3-turbo",
+  obsidianVault: "",
+};
+
+export interface RawSegment {
+  text: string;
+  start: number;
+  duration: number;
+}
+
+export interface SubtitleCue {
+  id: number;
+  start: number;
+  end: number;
+  en: string;
+  zh: string;
+}
+
+export interface ChapterItem {
+  start: number;
+  title: string;
+  summary: string;
+}
+
+export interface CachedVideoData {
+  video_id: string;
+  title: string;
+  author: string;
+  domain: string;
+  source: "captions" | "asr";
+  duration: number;
+  cue_count: number;
+  updated_at: number;
+  chapters: ChapterItem[];
+  cues: SubtitleCue[];
+}
+
+export interface QARecord {
+  timestamp: string;
+  question: string;
+  answer: string;
+}
+
+export interface ExtractedPageMedia {
+  title: string;
+  author: string;
+  no_captions?: boolean;
+  is_generated: boolean;
+  raw_transcript: RawSegment[];
+  audio_stream_url?: string | null;
+}

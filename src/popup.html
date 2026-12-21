@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 340px; padding: 14px; background: #0f1623; color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; font-size: 12px;
+    }
+    .head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-weight: 700; font-size: 14px; }
+    .badge { background: linear-gradient(135deg, #0284c7, #2563eb); padding: 2px 7px; border-radius: 6px; font-size: 11px; color: #fff; }
+    .hint { color: #94a3b8; font-size: 11px; margin-bottom: 10px; line-height: 1.45; }
+    .field { margin-bottom: 8px; }
+    label { display: block; color: #94a3b8; margin-bottom: 3px; font-size: 11px; }
+    input {
+      width: 100%; height: 30px; padding: 0 9px; border-radius: 6px;
+      border: 1px solid #273248; background: #090d15; color: #f1f5f9; font-size: 12px; outline: none;
+    }
+    input:focus { border-color: #38bdf8; }
+    button {
+      width: 100%; height: 32px; margin-top: 6px; border-radius: 7px; border: 1px solid #0369a1;
+      background: #0284c7; color: #fff; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: #0ea5e9; }
+    #status { margin-top: 8px; font-size: 11.5px; color: #34d399; min-height: 16px; }
+  </style>
+</head>
+<body>
+  <div class="head"><span class="badge">SubFlow</span><span>纯前端 AI 双语伴学插件</span></div>
+  <div class="hint">零服务器依赖，所有密钥仅保存在本地浏览器，也可在视频页面内直接点 ⚙️ 配置。</div>
+  <div class="field">
+    <label>大模型 Base URL (OpenAI / DeepSeek / Gemini / OneAPI)</label>
+    <input id="llm-base" type="text" placeholder="https://api.openai.com/v1" />
+  </div>
+  <div class="field">
+    <label>大模型 API Key</label>
+    <input id="llm-key" type="password" placeholder="sk-..." />
+  </div>
+  <div class="field">
+    <label>模型名称</label>
+    <input id="llm-model" type="text" placeholder="gpt-4o-mini / deepseek-chat" />
+  </div>
+  <div class="field">
+    <label>无字幕语音识别 Whisper Base URL (如 Groq)</label>
+    <input id="asr-base" type="text" placeholder="https://api.groq.com/openai/v1" />
+  </div>
+  <div class="field">
+    <label>Whisper API Key (可选)</label>
+    <input id="asr-key" type="password" placeholder="gsk_..." />
+  </div>
+  <div class="field">
+    <label>Obsidian 仓库名 (可选)</label>
+    <input id="vault" type="text" placeholder="如 StudyNotes" />
+  </div>
+  <button id="save-btn">保存配置</button>
+  <div id="status"></div>
+  <script src="popup.js"></script>
+</body>
+</html>
