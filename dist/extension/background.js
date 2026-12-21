@@ -44,7 +44,7 @@
           const fd = new FormData();
           fd.append("file", blob, msg.filename || "audio.wav");
           fd.append("model", msg.model || "whisper-large-v3-turbo");
-          fd.append("response_format", "verbose_json");
+          fd.append("response_format", msg.responseFormat || "verbose_json");
           const resp = await fetch(msg.url, {
             method: "POST",
             headers: { Authorization: `Bearer ${msg.apiKey}` },

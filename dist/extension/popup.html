@@ -23,31 +23,47 @@
       background: #0284c7; color: #fff; font-size: 12.5px; font-weight: 600; cursor: pointer;
     }
     button:hover { background: #0ea5e9; }
+    .presets { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
+    .preset-btn {
+      width: auto; height: 24px; margin-top: 0; padding: 0 8px; border-radius: 5px;
+      border: 1px solid #273248; background: #162033; color: #cbd5e1; font-size: 11px; font-weight: 500;
+    }
+    .preset-btn.primary { border-color: #0369a1; background: rgba(2, 132, 199, 0.25); color: #38bdf8; }
     #status { margin-top: 8px; font-size: 11.5px; color: #34d399; min-height: 16px; }
   </style>
 </head>
 <body>
   <div class="head"><span class="badge">SubFlow</span><span>纯前端 AI 双语伴学插件</span></div>
-  <div class="hint">零服务器依赖，所有密钥仅保存在本地浏览器，也可在视频页面内直接点 ⚙️ 配置。</div>
+  <div class="hint">零服务器依赖，密钥仅保存在本地浏览器。一键填入服务商预设：</div>
+  <div class="presets">
+    <button type="button" class="preset-btn primary" data-preset="siliconflow">⚡ 硅基流动 (免VPN)</button>
+    <button type="button" class="preset-btn" data-preset="deepseek">DeepSeek</button>
+    <button type="button" class="preset-btn" data-preset="gemini">Gemini</button>
+    <button type="button" class="preset-btn" data-preset="openai">OpenAI</button>
+  </div>
   <div class="field">
-    <label>大模型 Base URL (OpenAI / DeepSeek / Gemini / OneAPI)</label>
-    <input id="llm-base" type="text" placeholder="https://api.openai.com/v1" />
+    <label>大模型 Base URL (硅基流动 / DeepSeek / Gemini / OpenAI)</label>
+    <input id="llm-base" type="text" placeholder="https://api.siliconflow.cn/v1" />
   </div>
   <div class="field">
     <label>大模型 API Key</label>
-    <input id="llm-key" type="password" placeholder="sk-..." />
+    <input id="llm-key" type="password" placeholder="sk-... / pk-..." />
   </div>
   <div class="field">
     <label>模型名称</label>
-    <input id="llm-model" type="text" placeholder="gpt-4o-mini / deepseek-chat" />
+    <input id="llm-model" type="text" placeholder="deepseek-ai/DeepSeek-V4.1-Flash" />
   </div>
   <div class="field">
-    <label>无字幕语音识别 Whisper Base URL (如 Groq)</label>
-    <input id="asr-base" type="text" placeholder="https://api.groq.com/openai/v1" />
+    <label>无字幕语音识别 Base URL (硅基流动或 Groq)</label>
+    <input id="asr-base" type="text" placeholder="https://api.siliconflow.cn/v1" />
   </div>
   <div class="field">
-    <label>Whisper API Key (可选)</label>
-    <input id="asr-key" type="password" placeholder="gsk_..." />
+    <label>语音识别 API Key (留空则自动复用上方大模型 Key)</label>
+    <input id="asr-key" type="password" placeholder="可选" />
+  </div>
+  <div class="field">
+    <label>语音识别模型名称</label>
+    <input id="asr-model" type="text" placeholder="FunAudioLLM/SenseVoiceSmall" />
   </div>
   <div class="field">
     <label>Obsidian 仓库名 (可选)</label>

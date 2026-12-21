@@ -17,14 +17,29 @@ import { httpPostAudioWhisper } from "./transport";
 import { CachedVideoData, RawSegment, SubFlowSettings, SubtitleCue } from "./types";
 
 function resolveAsrCredentials(cfg: SubFlowSettings): { endpoint: string; apiKey: string; model: string } {
+  const hasDedicatedAsrKey = Boolean(cfg.asrApiKey.trim());
+  const reuseLlmForSiliconFlow =
+    !hasDedicatedAsrKey && /siliconflow\.(cn|com)/i.test(cfg.llmBaseUrl);
   const apiKey = cfg.asrApiKey.trim() || cfg.llmApiKey.trim();
-  const base = (cfg.asrApiKey.trim() ? cfg.asrBaseUrl : cfg.asrBaseUrl || cfg.llmBaseUrl)
+  const base = (
+    hasDedicatedAsrKey
+      ? cfg.asrBaseUrl
+      : reuseLlmForSiliconFlow
+        ? cfg.llmBaseUrl
+        : cfg.asrBaseUrl || cfg.llmBaseUrl
+  )
     .trim()
     .replace(/\/+$/, "");
-  const model = cfg.asrModel.trim() || "whisper-large-v3-turbo";
+  const defaultAsrModel = /siliconflow\.(cn|com)/i.test(base)
+    ? "FunAudioLLM/SenseVoiceSmall"
+    : "whisper-large-v3-turbo";
+  const model =
+    reuseLlmForSiliconFlow && cfg.asrModel.trim() === "whisper-large-v3-turbo"
+      ? "FunAudioLLM/SenseVoiceSmall"
+      : cfg.asrModel.trim() || defaultAsrModel;
   if (!apiKey) {
     throw new Error(
-      "该视频无原生字幕，请点击右上角 ⚙️ 配置语音识别 API Key（推荐免费/极速的 Groq Whisper API 或 OpenAI Key）"
+      "该视频无原生字幕，请点击右上角 ⚙️ 配置语音识别 API Key（支持硅基流动 SenseVoiceSmall / Groq Whisper / OpenAI）"
     );
   }
   return {
@@ -32,6 +47,28 @@ function resolveAsrCredentials(cfg: SubFlowSettings): { endpoint: string; apiKey
     apiKey,
     model,
   };
+}
+
+/** Proportionally distribute plain ASR text across [offsetSec, offsetSec + sliceDur] when model omits segment timestamps. */
+function splitPlainTextIntoSegments(text: string, offsetSec: number, sliceDur: number): RawSegment[] {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (!clean) return [];
+  const parts = clean
+    .split(/(?<=[.?!。？！;；])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!parts.length) return [{ text: clean, start: offsetSec, duration: Math.max(1, sliceDur) }];
+  const totalChars = Math.max(
+    1,
+    parts.reduce((acc, s) => acc + s.length, 0)
+  );
+  let cursor = offsetSec;
+  return parts.map((p) => {
+    const dur = Math.max(0.8, (p.length / totalChars) * sliceDur);
+    const seg: RawSegment = { text: p, start: cursor, duration: dur };
+    cursor += dur;
+    return seg;
+  });
 }
 
 /** Encode a slice of Float32 mono audio samples into a compact 16-bit PCM WAV ArrayBuffer. */
@@ -120,7 +157,8 @@ export async function runDirectAudioAsrPipeline(params: {
 
   const monoSamples = await resampleToMono12k(decoded);
   const sampleRate = 12000;
-  const chunkSec = 240; // 4-minute slices (~5.76 MB WAV each)
+  const isNonSegmentAsr = /siliconflow\.(cn|com)/i.test(asrCred.endpoint);
+  const chunkSec = isNonSegmentAsr ? 30 : 240; // 30s slices for non-timestamped ASR (SenseVoice/Qwen-ASR), 4m for Whisper
   const samplesPerChunk = chunkSec * sampleRate;
   const totalChunks = Math.max(1, Math.ceil(monoSamples.length / samplesPerChunk));
 
@@ -133,6 +171,7 @@ export async function runDirectAudioAsrPipeline(params: {
 
     const startSample = idx * samplesPerChunk;
     const endSample = Math.min(monoSamples.length, startSample + samplesPerChunk);
+    const sliceDurSec = Math.max(1, (endSample - startSample) / sampleRate);
     const wavBuf = encodeMonoWav(monoSamples.subarray(startSample, endSample), sampleRate);
     const offsetSec = idx * chunkSec;
 
@@ -145,7 +184,7 @@ export async function runDirectAudioAsrPipeline(params: {
       filename: `chunk_${idx}.wav`,
     });
 
-    const lang = String(wRes.language || "en");
+    const lang = String(wRes.language || (/[\u4e00-\u9fff]/.test(String(wRes.text || "")) ? "zh" : "en"));
     const rawSegs: RawSegment[] = [];
     if (wRes.segments && wRes.segments.length) {
       for (const s of wRes.segments) {
@@ -156,7 +195,7 @@ export async function runDirectAudioAsrPipeline(params: {
         rawSegs.push({ text: txt, start: st, duration: Math.max(0.4, ed - st) });
       }
     } else if (wRes.text) {
-      rawSegs.push({ text: String(wRes.text).trim(), start: offsetSec, duration: 5 });
+      rawSegs.push(...splitPlainTextIntoSegments(String(wRes.text), offsetSec, sliceDurSec));
     }
 
     const merged = mergeRawSegments(rawSegs, false);
@@ -292,7 +331,7 @@ export function startLiveElementAsr(params: {
                 });
               }
             } else if (wRes.text) {
-              segs.push({ text: String(wRes.text).trim(), start: sliceStartVideoTime, duration: 14 });
+              segs.push(...splitPlainTextIntoSegments(String(wRes.text), sliceStartVideoTime, 15));
             }
             const merged = mergeRawSegments(segs, false);
             if (!merged.length) return;
@@ -300,7 +339,10 @@ export function startLiveElementAsr(params: {
             merged.forEach((c, i) => {
               c.id = baseId + i;
             });
-            if (String(wRes.language || "").toLowerCase().startsWith("zh")) {
+            const detectedLang = String(
+              wRes.language || (/[\u4e00-\u9fff]/.test(String(wRes.text || "")) ? "zh" : "en")
+            );
+            if (detectedLang.toLowerCase().startsWith("zh")) {
               merged.forEach((c) => {
                 c.zh = c.en;
               });

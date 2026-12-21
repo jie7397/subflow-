@@ -388,6 +388,77 @@ export function startSubFlowContentUI(): void {
     ui.cfgAsrModel = h("input", { className: "sf-input", type: "text", placeholder: "whisper-large-v3-turbo" });
     ui.cfgVault = h("input", { className: "sf-input", type: "text", placeholder: "可选：指定 Obsidian 仓库名 (如 StudyNotes)" });
 
+    const applyProviderPreset = (preset: {
+      llmBase: string;
+      llmModel: string;
+      asrBase?: string;
+      asrModel?: string;
+    }) => {
+      ui.cfgBase.value = preset.llmBase;
+      ui.cfgModel.value = preset.llmModel;
+      if (preset.asrBase) ui.cfgAsrBase.value = preset.asrBase;
+      if (preset.asrModel) ui.cfgAsrModel.value = preset.asrModel;
+    };
+
+    const presetRow = h(
+      "div",
+      { style: { display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "4px" } },
+      [
+        h(
+          "button",
+          {
+            className: "sf-btn sf-btn-primary",
+            onClick: () =>
+              applyProviderPreset({
+                llmBase: "https://api.siliconflow.cn/v1",
+                llmModel: "deepseek-ai/DeepSeek-V4.1-Flash",
+                asrBase: "https://api.siliconflow.cn/v1",
+                asrModel: "FunAudioLLM/SenseVoiceSmall",
+              }),
+          },
+          ["⚡ 硅基流动 (免VPN)"]
+        ),
+        h(
+          "button",
+          {
+            className: "sf-btn",
+            onClick: () =>
+              applyProviderPreset({
+                llmBase: "https://api.deepseek.com/v1",
+                llmModel: "deepseek-chat",
+              }),
+          },
+          ["DeepSeek 官方"]
+        ),
+        h(
+          "button",
+          {
+            className: "sf-btn",
+            onClick: () =>
+              applyProviderPreset({
+                llmBase: "https://generativelanguage.googleapis.com/v1beta/openai",
+                llmModel: "gemini-4-hydrogen",
+              }),
+          },
+          ["Gemini AI Studio"]
+        ),
+        h(
+          "button",
+          {
+            className: "sf-btn",
+            onClick: () =>
+              applyProviderPreset({
+                llmBase: "https://api.openai.com/v1",
+                llmModel: "gpt-4o-mini",
+                asrBase: "https://api.groq.com/openai/v1",
+                asrModel: "whisper-large-v3-turbo",
+              }),
+          },
+          ["OpenAI"]
+        ),
+      ]
+    );
+
     ui.settingsBackdrop = h(
       "div",
       {
@@ -401,10 +472,11 @@ export function startSubFlowContentUI(): void {
           h("div", { style: { fontWeight: "700", fontSize: "15px" }, text: "⚙️ SubFlow 纯前端插件设置" }),
           h("div", {
             style: { fontSize: "11.5px", color: "#94a3b8", lineHeight: "1.45" },
-            text: "所有密钥仅保存在你当前浏览器本地，直连大模型接口，无需任何中间服务器。",
+            text: "所有密钥仅保存在你当前浏览器本地，直连大模型接口。点击下方预设可一键填好地址与模型：",
           }),
+          presetRow,
           h("div", { className: "sf-field" }, [
-            h("label", { text: "大模型 Base URL (兼容 OpenAI / DeepSeek / Gemini / OneAPI)" }),
+            h("label", { text: "大模型 Base URL (支持硅基流动 / DeepSeek / Gemini / OpenAI)" }),
             ui.cfgBase,
           ]),
           h("div", { className: "sf-field" }, [h("label", { text: "大模型 API Key" }), ui.cfgKey]),

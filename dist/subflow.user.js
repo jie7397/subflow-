@@ -481,6 +481,7 @@
     return btoa(binary);
   }
   async function httpPostAudioWhisper(params) {
+    const responseFormat = /siliconflow\.(cn|com)/i.test(params.endpoint) ? "json" : "verbose_json";
     if (hasExtensionRuntime()) {
       const b64 = arrayBufferToBase64(params.audioBuffer);
       return new Promise((resolve, reject) => {
@@ -490,6 +491,7 @@
             url: params.endpoint,
             apiKey: params.apiKey,
             model: params.model,
+            responseFormat,
             audioBase64: b64,
             mimeType: params.mimeType,
             filename: params.filename
@@ -512,7 +514,7 @@
     const fd = new FormData();
     fd.append("file", blob, params.filename);
     fd.append("model", params.model);
-    fd.append("response_format", "verbose_json");
+    fd.append("response_format", responseFormat);
     const gmXhr = getGmXhr();
     if (gmXhr) {
       return new Promise((resolve, reject) => {
@@ -635,18 +637,22 @@
     flush();
     return cues;
   }
-  async function callChatLlm(cfg, messages, temperature = 0.15) {
+  async function callChatLlm(cfg, messages, temperature = 0.15, disableThinking = true) {
     if (!cfg.llmApiKey.trim()) {
-      throw new Error("\u8BF7\u5148\u70B9\u51FB\u53F3\u4E0A\u89D2 \u2699\uFE0F \u586B\u5165\u5927\u6A21\u578B API Key\uFF08\u652F\u6301 DeepSeek / OpenAI / Gemini \u7B49\u517C\u5BB9\u63A5\u53E3\uFF09");
+      throw new Error("\u8BF7\u5148\u70B9\u51FB\u53F3\u4E0A\u89D2 \u2699\uFE0F \u586B\u5165\u5927\u6A21\u578B API Key\uFF08\u652F\u6301\u7845\u57FA\u6D41\u52A8 / DeepSeek / OpenAI / Gemini \u7B49\u63A5\u53E3\uFF09");
+    }
+    const payload = {
+      model: cfg.llmModel.trim() || "deepseek-ai/DeepSeek-V4.1-Flash",
+      messages,
+      temperature
+    };
+    if (disableThinking && /siliconflow\.(cn|com)/i.test(cfg.llmBaseUrl)) {
+      payload.enable_thinking = false;
     }
     const res = await httpPostJson(
       `${cfg.llmBaseUrl}/chat/completions`,
       { Authorization: `Bearer ${cfg.llmApiKey.trim()}` },
-      {
-        model: cfg.llmModel.trim() || "gpt-4o-mini",
-        messages,
-        temperature
-      }
+      payload
     );
     return res.choices?.[0]?.message?.content?.trim() || "";
   }
@@ -832,19 +838,23 @@ ${ctxText}
 \u3010\u95EE\u9898\u3011\uFF1A${question}`
         }
       ],
-      0.3
+      0.3,
+      false
     );
     return { timestamp: formatTimestamp(currentTime), answer };
   }
 
   // src/asr.ts
   function resolveAsrCredentials(cfg) {
+    const hasDedicatedAsrKey = Boolean(cfg.asrApiKey.trim());
+    const reuseLlmForSiliconFlow = !hasDedicatedAsrKey && /siliconflow\.(cn|com)/i.test(cfg.llmBaseUrl);
     const apiKey = cfg.asrApiKey.trim() || cfg.llmApiKey.trim();
-    const base = (cfg.asrApiKey.trim() ? cfg.asrBaseUrl : cfg.asrBaseUrl || cfg.llmBaseUrl).trim().replace(/\/+$/, "");
-    const model = cfg.asrModel.trim() || "whisper-large-v3-turbo";
+    const base = (hasDedicatedAsrKey ? cfg.asrBaseUrl : reuseLlmForSiliconFlow ? cfg.llmBaseUrl : cfg.asrBaseUrl || cfg.llmBaseUrl).trim().replace(/\/+$/, "");
+    const defaultAsrModel = /siliconflow\.(cn|com)/i.test(base) ? "FunAudioLLM/SenseVoiceSmall" : "whisper-large-v3-turbo";
+    const model = reuseLlmForSiliconFlow && cfg.asrModel.trim() === "whisper-large-v3-turbo" ? "FunAudioLLM/SenseVoiceSmall" : cfg.asrModel.trim() || defaultAsrModel;
     if (!apiKey) {
       throw new Error(
-        "\u8BE5\u89C6\u9891\u65E0\u539F\u751F\u5B57\u5E55\uFF0C\u8BF7\u70B9\u51FB\u53F3\u4E0A\u89D2 \u2699\uFE0F \u914D\u7F6E\u8BED\u97F3\u8BC6\u522B API Key\uFF08\u63A8\u8350\u514D\u8D39/\u6781\u901F\u7684 Groq Whisper API \u6216 OpenAI Key\uFF09"
+        "\u8BE5\u89C6\u9891\u65E0\u539F\u751F\u5B57\u5E55\uFF0C\u8BF7\u70B9\u51FB\u53F3\u4E0A\u89D2 \u2699\uFE0F \u914D\u7F6E\u8BED\u97F3\u8BC6\u522B API Key\uFF08\u652F\u6301\u7845\u57FA\u6D41\u52A8 SenseVoiceSmall / Groq Whisper / OpenAI\uFF09"
       );
     }
     return {
@@ -852,6 +862,23 @@ ${ctxText}
       apiKey,
       model
     };
+  }
+  function splitPlainTextIntoSegments(text, offsetSec, sliceDur) {
+    const clean = text.replace(/\s+/g, " ").trim();
+    if (!clean) return [];
+    const parts = clean.split(/(?<=[.?!。？！;；])\s+/).map((s) => s.trim()).filter(Boolean);
+    if (!parts.length) return [{ text: clean, start: offsetSec, duration: Math.max(1, sliceDur) }];
+    const totalChars = Math.max(
+      1,
+      parts.reduce((acc, s) => acc + s.length, 0)
+    );
+    let cursor = offsetSec;
+    return parts.map((p) => {
+      const dur = Math.max(0.8, p.length / totalChars * sliceDur);
+      const seg = { text: p, start: cursor, duration: dur };
+      cursor += dur;
+      return seg;
+    });
   }
   function encodeMonoWav(samples, sampleRate) {
     const buffer = new ArrayBuffer(44 + samples.length * 2);
@@ -922,7 +949,8 @@ ${ctxText}
     }
     const monoSamples = await resampleToMono12k(decoded);
     const sampleRate = 12e3;
-    const chunkSec = 240;
+    const isNonSegmentAsr = /siliconflow\.(cn|com)/i.test(asrCred.endpoint);
+    const chunkSec = isNonSegmentAsr ? 30 : 240;
     const samplesPerChunk = chunkSec * sampleRate;
     const totalChunks = Math.max(1, Math.ceil(monoSamples.length / samplesPerChunk));
     let sysPrompt = null;
@@ -932,6 +960,7 @@ ${ctxText}
       onProgress(videoObj, idx, totalChunks, "asr_translating");
       const startSample = idx * samplesPerChunk;
       const endSample = Math.min(monoSamples.length, startSample + samplesPerChunk);
+      const sliceDurSec = Math.max(1, (endSample - startSample) / sampleRate);
       const wavBuf = encodeMonoWav(monoSamples.subarray(startSample, endSample), sampleRate);
       const offsetSec = idx * chunkSec;
       const wRes = await httpPostAudioWhisper({
@@ -942,7 +971,7 @@ ${ctxText}
         mimeType: "audio/wav",
         filename: `chunk_${idx}.wav`
       });
-      const lang = String(wRes.language || "en");
+      const lang = String(wRes.language || (/[\u4e00-\u9fff]/.test(String(wRes.text || "")) ? "zh" : "en"));
       const rawSegs = [];
       if (wRes.segments && wRes.segments.length) {
         for (const s of wRes.segments) {
@@ -953,7 +982,7 @@ ${ctxText}
           rawSegs.push({ text: txt, start: st, duration: Math.max(0.4, ed - st) });
         }
       } else if (wRes.text) {
-        rawSegs.push({ text: String(wRes.text).trim(), start: offsetSec, duration: 5 });
+        rawSegs.push(...splitPlainTextIntoSegments(String(wRes.text), offsetSec, sliceDurSec));
       }
       const merged = mergeRawSegments(rawSegs, false);
       const baseId = videoObj.cues.length;
@@ -1063,7 +1092,7 @@ ${ctxText}
                   });
                 }
               } else if (wRes.text) {
-                segs.push({ text: String(wRes.text).trim(), start: sliceStartVideoTime, duration: 14 });
+                segs.push(...splitPlainTextIntoSegments(String(wRes.text), sliceStartVideoTime, 15));
               }
               const merged = mergeRawSegments(segs, false);
               if (!merged.length) return;
@@ -1071,7 +1100,10 @@ ${ctxText}
               merged.forEach((c, i) => {
                 c.id = baseId + i;
               });
-              if (String(wRes.language || "").toLowerCase().startsWith("zh")) {
+              const detectedLang = String(
+                wRes.language || (/[\u4e00-\u9fff]/.test(String(wRes.text || "")) ? "zh" : "en")
+              );
+              if (detectedLang.toLowerCase().startsWith("zh")) {
                 merged.forEach((c) => {
                   c.zh = c.en;
                 });
@@ -1552,6 +1584,66 @@ ${body}`;
       ui.cfgAsrKey = h("input", { className: "sf-input", type: "password", placeholder: "gsk_... (\u53EF\u9009\uFF0C\u65E0\u539F\u751F\u5B57\u5E55\u8BED\u97F3\u8BC6\u522B\u4F7F\u7528)" });
       ui.cfgAsrModel = h("input", { className: "sf-input", type: "text", placeholder: "whisper-large-v3-turbo" });
       ui.cfgVault = h("input", { className: "sf-input", type: "text", placeholder: "\u53EF\u9009\uFF1A\u6307\u5B9A Obsidian \u4ED3\u5E93\u540D (\u5982 StudyNotes)" });
+      const applyProviderPreset = (preset) => {
+        ui.cfgBase.value = preset.llmBase;
+        ui.cfgModel.value = preset.llmModel;
+        if (preset.asrBase) ui.cfgAsrBase.value = preset.asrBase;
+        if (preset.asrModel) ui.cfgAsrModel.value = preset.asrModel;
+      };
+      const presetRow = h(
+        "div",
+        { style: { display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "4px" } },
+        [
+          h(
+            "button",
+            {
+              className: "sf-btn sf-btn-primary",
+              onClick: () => applyProviderPreset({
+                llmBase: "https://api.siliconflow.cn/v1",
+                llmModel: "deepseek-ai/DeepSeek-V4.1-Flash",
+                asrBase: "https://api.siliconflow.cn/v1",
+                asrModel: "FunAudioLLM/SenseVoiceSmall"
+              })
+            },
+            ["\u26A1 \u7845\u57FA\u6D41\u52A8 (\u514DVPN)"]
+          ),
+          h(
+            "button",
+            {
+              className: "sf-btn",
+              onClick: () => applyProviderPreset({
+                llmBase: "https://api.deepseek.com/v1",
+                llmModel: "deepseek-chat"
+              })
+            },
+            ["DeepSeek \u5B98\u65B9"]
+          ),
+          h(
+            "button",
+            {
+              className: "sf-btn",
+              onClick: () => applyProviderPreset({
+                llmBase: "https://generativelanguage.googleapis.com/v1beta/openai",
+                llmModel: "gemini-4-hydrogen"
+              })
+            },
+            ["Gemini AI Studio"]
+          ),
+          h(
+            "button",
+            {
+              className: "sf-btn",
+              onClick: () => applyProviderPreset({
+                llmBase: "https://api.openai.com/v1",
+                llmModel: "gpt-4o-mini",
+                asrBase: "https://api.groq.com/openai/v1",
+                asrModel: "whisper-large-v3-turbo"
+              })
+            },
+            ["OpenAI"]
+          )
+        ]
+      );
       ui.settingsBackdrop = h(
         "div",
         {
@@ -1565,10 +1657,11 @@ ${body}`;
             h("div", { style: { fontWeight: "700", fontSize: "15px" }, text: "\u2699\uFE0F SubFlow \u7EAF\u524D\u7AEF\u63D2\u4EF6\u8BBE\u7F6E" }),
             h("div", {
               style: { fontSize: "11.5px", color: "#94a3b8", lineHeight: "1.45" },
-              text: "\u6240\u6709\u5BC6\u94A5\u4EC5\u4FDD\u5B58\u5728\u4F60\u5F53\u524D\u6D4F\u89C8\u5668\u672C\u5730\uFF0C\u76F4\u8FDE\u5927\u6A21\u578B\u63A5\u53E3\uFF0C\u65E0\u9700\u4EFB\u4F55\u4E2D\u95F4\u670D\u52A1\u5668\u3002"
+              text: "\u6240\u6709\u5BC6\u94A5\u4EC5\u4FDD\u5B58\u5728\u4F60\u5F53\u524D\u6D4F\u89C8\u5668\u672C\u5730\uFF0C\u76F4\u8FDE\u5927\u6A21\u578B\u63A5\u53E3\u3002\u70B9\u51FB\u4E0B\u65B9\u9884\u8BBE\u53EF\u4E00\u952E\u586B\u597D\u5730\u5740\u4E0E\u6A21\u578B\uFF1A"
             }),
+            presetRow,
             h("div", { className: "sf-field" }, [
-              h("label", { text: "\u5927\u6A21\u578B Base URL (\u517C\u5BB9 OpenAI / DeepSeek / Gemini / OneAPI)" }),
+              h("label", { text: "\u5927\u6A21\u578B Base URL (\u652F\u6301\u7845\u57FA\u6D41\u52A8 / DeepSeek / Gemini / OpenAI)" }),
               ui.cfgBase
             ]),
             h("div", { className: "sf-field" }, [h("label", { text: "\u5927\u6A21\u578B API Key" }), ui.cfgKey]),

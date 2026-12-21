@@ -121,19 +121,24 @@ export function mergeRawSegments(raw: RawSegment[], isGenerated = false): Subtit
 async function callChatLlm(
   cfg: SubFlowSettings,
   messages: Array<{ role: string; content: string }>,
-  temperature = 0.15
+  temperature = 0.15,
+  disableThinking = true
 ): Promise<string> {
   if (!cfg.llmApiKey.trim()) {
-    throw new Error("请先点击右上角 ⚙️ 填入大模型 API Key（支持 DeepSeek / OpenAI / Gemini 等兼容接口）");
+    throw new Error("请先点击右上角 ⚙️ 填入大模型 API Key（支持硅基流动 / DeepSeek / OpenAI / Gemini 等接口）");
+  }
+  const payload: Record<string, unknown> = {
+    model: cfg.llmModel.trim() || "deepseek-ai/DeepSeek-V4.1-Flash",
+    messages,
+    temperature,
+  };
+  if (disableThinking && /siliconflow\.(cn|com)/i.test(cfg.llmBaseUrl)) {
+    payload.enable_thinking = false;
   }
   const res = await httpPostJson<ChatCompletionResponse>(
     `${cfg.llmBaseUrl}/chat/completions`,
     { Authorization: `Bearer ${cfg.llmApiKey.trim()}` },
-    {
-      model: cfg.llmModel.trim() || "gpt-4o-mini",
-      messages,
-      temperature,
-    }
+    payload
   );
   return res.choices?.[0]?.message?.content?.trim() || "";
 }
@@ -369,7 +374,8 @@ export async function askContextTutor(params: {
           `【前后字幕上下文】：\n${ctxText}\n\n【问题】：${question}`,
       },
     ],
-    0.3
+    0.3,
+    false
   );
 
   return { timestamp: formatTimestamp(currentTime), answer };

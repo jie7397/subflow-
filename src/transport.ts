@@ -106,6 +106,7 @@ export async function httpPostAudioWhisper(params: {
   mimeType: string;
   filename: string;
 }): Promise<{ language?: string; text?: string; segments?: Array<{ start: number; end: number; text: string }> }> {
+  const responseFormat = /siliconflow\.(cn|com)/i.test(params.endpoint) ? "json" : "verbose_json";
   if (hasExtensionRuntime()) {
     const b64 = arrayBufferToBase64(params.audioBuffer);
     return new Promise((resolve, reject) => {
@@ -115,6 +116,7 @@ export async function httpPostAudioWhisper(params: {
           url: params.endpoint,
           apiKey: params.apiKey,
           model: params.model,
+          responseFormat,
           audioBase64: b64,
           mimeType: params.mimeType,
           filename: params.filename,
@@ -138,7 +140,7 @@ export async function httpPostAudioWhisper(params: {
   const fd = new FormData();
   fd.append("file", blob, params.filename);
   fd.append("model", params.model);
-  fd.append("response_format", "verbose_json");
+  fd.append("response_format", responseFormat);
 
   const gmXhr = getGmXhr();
   if (gmXhr) {

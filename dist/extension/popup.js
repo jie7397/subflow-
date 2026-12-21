@@ -60,6 +60,28 @@
 
   // src/popup.ts
   var el = (id) => document.getElementById(id);
+  var PRESETS = {
+    siliconflow: {
+      llmBase: "https://api.siliconflow.cn/v1",
+      llmModel: "deepseek-ai/DeepSeek-V4.1-Flash",
+      asrBase: "https://api.siliconflow.cn/v1",
+      asrModel: "FunAudioLLM/SenseVoiceSmall"
+    },
+    deepseek: {
+      llmBase: "https://api.deepseek.com/v1",
+      llmModel: "deepseek-chat"
+    },
+    gemini: {
+      llmBase: "https://generativelanguage.googleapis.com/v1beta/openai",
+      llmModel: "gemini-4-hydrogen"
+    },
+    openai: {
+      llmBase: "https://api.openai.com/v1",
+      llmModel: "gpt-4o-mini",
+      asrBase: "https://api.groq.com/openai/v1",
+      asrModel: "whisper-large-v3-turbo"
+    }
+  };
   (async () => {
     const cfg = await getSettings();
     el("llm-base").value = cfg.llmBaseUrl;
@@ -67,8 +89,19 @@
     el("llm-model").value = cfg.llmModel;
     el("asr-base").value = cfg.asrBaseUrl;
     el("asr-key").value = cfg.asrApiKey;
+    el("asr-model").value = cfg.asrModel;
     el("vault").value = cfg.obsidianVault;
   })();
+  document.querySelectorAll("[data-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const p = PRESETS[btn.dataset.preset || ""];
+      if (!p) return;
+      el("llm-base").value = p.llmBase;
+      el("llm-model").value = p.llmModel;
+      if (p.asrBase) el("asr-base").value = p.asrBase;
+      if (p.asrModel) el("asr-model").value = p.asrModel;
+    });
+  });
   document.getElementById("save-btn")?.addEventListener("click", async () => {
     await saveSettings({
       llmBaseUrl: el("llm-base").value,
@@ -76,6 +109,7 @@
       llmModel: el("llm-model").value,
       asrBaseUrl: el("asr-base").value,
       asrApiKey: el("asr-key").value,
+      asrModel: el("asr-model").value,
       obsidianVault: el("vault").value
     });
     const st = document.getElementById("status");
