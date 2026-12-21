@@ -1,10 +1,11 @@
 {
   "name": "subflow",
-  "version": "0.2.0",
-  "description": "Serverless AI bilingual video learning extension for Desktop (Chrome/Edge) and Mobile (Safari/Edge/Firefox)",
+  "version": "0.3.0",
+  "description": "Serverless desktop Chrome/Edge Manifest V3 extension for AI bilingual YouTube subtitles, speech recognition, chapters, AI tutor & Obsidian export",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "package": "npm run build && node scripts/package.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

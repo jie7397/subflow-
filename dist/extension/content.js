@@ -2,13 +2,13 @@
 (() => {
   // src/types.ts
   var DEFAULT_SETTINGS = {
-    llmBaseUrl: "https://api.openai.com/v1",
+    llmBaseUrl: "https://api.siliconflow.cn/v1",
     llmApiKey: "",
-    llmModel: "gpt-4o-mini",
+    llmModel: "deepseek-ai/DeepSeek-V4.1-Flash",
     llmConcurrency: 8,
-    asrBaseUrl: "https://api.groq.com/openai/v1",
+    asrBaseUrl: "https://api.siliconflow.cn/v1",
     asrApiKey: "",
-    asrModel: "whisper-large-v3-turbo",
+    asrModel: "FunAudioLLM/SenseVoiceSmall",
     obsidianVault: ""
   };
 
@@ -29,7 +29,7 @@
       });
     }
     try {
-      const raw = typeof GM_getValue === "function" ? GM_getValue(SETTINGS_KEY, "") : localStorage.getItem(SETTINGS_KEY) || "";
+      const raw = localStorage.getItem(SETTINGS_KEY) || "";
       if (raw) {
         return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
       }
@@ -51,12 +51,7 @@
       });
       return merged;
     }
-    const serialized = JSON.stringify(merged);
-    if (typeof GM_setValue === "function") {
-      GM_setValue(SETTINGS_KEY, serialized);
-    } else {
-      localStorage.setItem(SETTINGS_KEY, serialized);
-    }
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
     return merged;
   }
   function openDb() {
@@ -111,73 +106,28 @@
   }
 
   // src/transport.ts
-  function hasExtensionRuntime() {
-    return typeof chrome !== "undefined" && Boolean(chrome.runtime && typeof chrome.runtime.sendMessage === "function" && chrome.runtime.id);
-  }
-  function getGmXhr() {
-    if (typeof GM_xmlhttpRequest === "function") return GM_xmlhttpRequest;
-    if (typeof GM !== "undefined" && GM && typeof GM.xmlHttpRequest === "function") {
-      return GM.xmlHttpRequest.bind(GM);
-    }
-    return null;
-  }
   async function httpPostJson(url, headers, payload) {
-    if (hasExtensionRuntime()) {
-      return new Promise((resolve, reject) => {
-        chrome.runtime.sendMessage(
-          {
-            type: "SUBFLOW_HTTP_JSON",
-            url,
-            headers,
-            body: JSON.stringify(payload)
-          },
-          (res) => {
-            if (chrome.runtime.lastError) {
-              reject(new Error(chrome.runtime.lastError.message));
-              return;
-            }
-            if (!res || !res.ok) {
-              reject(new Error(res && res.error || "\u8BF7\u6C42\u5927\u6A21\u578B\u63A5\u53E3\u5931\u8D25"));
-              return;
-            }
-            resolve(res.data);
-          }
-        );
-      });
-    }
-    const gmXhr = getGmXhr();
-    if (gmXhr) {
-      return new Promise((resolve, reject) => {
-        gmXhr({
-          method: "POST",
+    return new Promise((resolve, reject) => {
+      chrome.runtime.sendMessage(
+        {
+          type: "SUBFLOW_HTTP_JSON",
           url,
-          headers: { "Content-Type": "application/json", ...headers },
-          data: JSON.stringify(payload),
-          timeout: 9e4,
-          onload: (resp2) => {
-            try {
-              const parsed = JSON.parse(resp2.responseText || "{}");
-              if (resp2.status >= 200 && resp2.status < 300) resolve(parsed);
-              else reject(new Error(parsed?.error?.message || `HTTP ${resp2.status}`));
-            } catch {
-              reject(new Error(`\u89E3\u6790\u54CD\u5E94\u5931\u8D25 (HTTP ${resp2.status})`));
-            }
-          },
-          onerror: () => reject(new Error("\u7F51\u7EDC\u8BF7\u6C42\u88AB\u62E6\u622A\u6216\u8FDE\u63A5\u5931\u8D25")),
-          ontimeout: () => reject(new Error("\u8BF7\u6C42\u5927\u6A21\u578B\u8D85\u65F6"))
-        });
-      });
-    }
-    const resp = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify(payload)
+          headers,
+          body: JSON.stringify(payload)
+        },
+        (res) => {
+          if (chrome.runtime.lastError) {
+            reject(new Error(chrome.runtime.lastError.message));
+            return;
+          }
+          if (!res || !res.ok) {
+            reject(new Error(res && res.error || "\u8BF7\u6C42\u5927\u6A21\u578B\u63A5\u53E3\u5931\u8D25"));
+            return;
+          }
+          resolve(res.data);
+        }
+      );
     });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      throw new Error(data?.error?.message || `HTTP ${resp.status}`);
-    }
-    return data;
   }
   function arrayBufferToBase64(buffer) {
     const bytes = new Uint8Array(buffer);
@@ -190,69 +140,32 @@
   }
   async function httpPostAudioWhisper(params) {
     const responseFormat = /siliconflow\.(cn|com)/i.test(params.endpoint) ? "json" : "verbose_json";
-    if (hasExtensionRuntime()) {
-      const b64 = arrayBufferToBase64(params.audioBuffer);
-      return new Promise((resolve, reject) => {
-        chrome.runtime.sendMessage(
-          {
-            type: "SUBFLOW_HTTP_WHISPER",
-            url: params.endpoint,
-            apiKey: params.apiKey,
-            model: params.model,
-            responseFormat,
-            audioBase64: b64,
-            mimeType: params.mimeType,
-            filename: params.filename
-          },
-          (res) => {
-            if (chrome.runtime.lastError) {
-              reject(new Error(chrome.runtime.lastError.message));
-              return;
-            }
-            if (!res || !res.ok) {
-              reject(new Error(res && res.error || "\u8BED\u97F3\u8BC6\u522B\u63A5\u53E3\u8BF7\u6C42\u5931\u8D25"));
-              return;
-            }
-            resolve(res.data);
-          }
-        );
-      });
-    }
-    const blob = new Blob([params.audioBuffer], { type: params.mimeType });
-    const fd = new FormData();
-    fd.append("file", blob, params.filename);
-    fd.append("model", params.model);
-    fd.append("response_format", responseFormat);
-    const gmXhr = getGmXhr();
-    if (gmXhr) {
-      return new Promise((resolve, reject) => {
-        gmXhr({
-          method: "POST",
+    const b64 = arrayBufferToBase64(params.audioBuffer);
+    return new Promise((resolve, reject) => {
+      chrome.runtime.sendMessage(
+        {
+          type: "SUBFLOW_HTTP_WHISPER",
           url: params.endpoint,
-          headers: { Authorization: `Bearer ${params.apiKey}` },
-          data: fd,
-          timeout: 12e4,
-          onload: (resp2) => {
-            try {
-              const parsed = JSON.parse(resp2.responseText || "{}");
-              if (resp2.status >= 200 && resp2.status < 300) resolve(parsed);
-              else reject(new Error(parsed?.error?.message || `ASR HTTP ${resp2.status}`));
-            } catch {
-              reject(new Error(`ASR \u54CD\u5E94\u89E3\u6790\u5931\u8D25 (${resp2.status})`));
-            }
-          },
-          onerror: () => reject(new Error("ASR \u7F51\u7EDC\u8BF7\u6C42\u5931\u8D25"))
-        });
-      });
-    }
-    const resp = await fetch(params.endpoint, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${params.apiKey}` },
-      body: fd
+          apiKey: params.apiKey,
+          model: params.model,
+          responseFormat,
+          audioBase64: b64,
+          mimeType: params.mimeType,
+          filename: params.filename
+        },
+        (res) => {
+          if (chrome.runtime.lastError) {
+            reject(new Error(chrome.runtime.lastError.message));
+            return;
+          }
+          if (!res || !res.ok) {
+            reject(new Error(res && res.error || "\u8BED\u97F3\u8BC6\u522B\u63A5\u53E3\u8BF7\u6C42\u5931\u8D25"));
+            return;
+          }
+          resolve(res.data);
+        }
+      );
     });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(data?.error?.message || `ASR HTTP ${resp.status}`);
-    return data;
   }
 
   // src/pipeline.ts
@@ -970,16 +883,13 @@ ${body}`;
     let loopCue = false;
     let subMode = "both";
     let preferFloatOverlay = false;
-    let zhSize = isMobilePage() ? 16.5 : 20;
-    let enSize = isMobilePage() ? 12.5 : 14;
+    let zhSize = 20;
+    let enSize = 14;
     let starredIds = /* @__PURE__ */ new Set();
     let qaHistory = [];
     let programmaticScroll = false;
     let stopLiveAsr = null;
     const ui = {};
-    function isMobilePage() {
-      return location.hostname === "m.youtube.com" || window.innerWidth < 768;
-    }
     function h(tag, attrs = {}, children = []) {
       const node = document.createElement(tag);
       for (const [k, v] of Object.entries(attrs)) {
@@ -1415,33 +1325,6 @@ ${body}`;
       if (host && !ui.settingsBackdrop.isConnected) {
         host.appendChild(ui.settingsBackdrop);
       }
-      if (!ui.fab) {
-        ui.fab = h(
-          "button",
-          {
-            id: "sf-ext-fab",
-            type: "button",
-            title: "SubFlow \u53CC\u8BED\u4F34\u5B66\u8BBE\u7F6E / \u5B9A\u4F4D\u5B57\u5E55\u53F0",
-            onClick: () => {
-              const vid = getWatchVideoId();
-              if (!vid) {
-                openSettingsModal();
-                showToast("\u{1F4A1} \u5DF2\u6253\u5F00\u914D\u7F6E\uFF0C\u70B9\u5F00\u4EFB\u610F YouTube \u89C6\u9891\u5373\u53EF\u6302\u8F7D\u53CC\u8BED\u5B57\u5E55");
-                return;
-              }
-              ensureMounted();
-              if (ui.belowStage && ui.belowStage.isConnected) {
-                ui.belowStage.scrollIntoView({ behavior: "smooth", block: "nearest" });
-              }
-              openSettingsModal();
-            }
-          },
-          ["SubFlow \u2699\uFE0F"]
-        );
-      }
-      if (host && !ui.fab.isConnected) {
-        host.appendChild(ui.fab);
-      }
     }
     async function openSettingsModal() {
       buildUI();
@@ -1473,71 +1356,32 @@ ${body}`;
       showToast("\u2705 \u8BBE\u7F6E\u5DF2\u4FDD\u5B58\u5728\u672C\u5730\u6D4F\u89C8\u5668");
     }
     function ensureMounted() {
+      if (!getWatchVideoId()) return;
       buildUI();
       const host = document.body || document.documentElement;
-      if (host) {
-        if (ui.settingsBackdrop && !ui.settingsBackdrop.isConnected) host.appendChild(ui.settingsBackdrop);
-        if (ui.fab && !ui.fab.isConnected) host.appendChild(ui.fab);
+      if (host && ui.settingsBackdrop && !ui.settingsBackdrop.isConnected) {
+        host.appendChild(ui.settingsBackdrop);
       }
-      const mobile = isMobilePage();
-      const onWatch = Boolean(getWatchVideoId());
-      if (ui.fab) {
-        ui.fab.style.display = mobile || !onWatch ? "inline-flex" : "none";
-      }
-      if (!onWatch) return;
-      ui.belowStage.classList.toggle("sf-mobile", mobile);
-      ui.sidebar.classList.toggle("sf-mobile", mobile);
-      const moviePlayer = document.getElementById("movie_player") || document.getElementById("player-container-id") || document.getElementById("player");
+      const moviePlayer = document.getElementById("movie_player");
       if (moviePlayer && ui.playerOverlay.parentElement !== moviePlayer) {
         moviePlayer.appendChild(ui.playerOverlay);
       }
-      if (mobile) {
-        const beforeAnchor = document.querySelector("ytm-slim-video-metadata-section-renderer") || document.querySelector("ytm-watch ytm-companion-slot") || document.querySelector("ytm-watch ytm-item-section-renderer") || document.querySelector("ytm-single-column-watch-next-results-renderer") || document.querySelector("ytm-watch .watch-below-the-player") || document.querySelector("#watch-below-the-player, .watch-below-the-player") || document.querySelector(".related-chips-slot-wrapper");
-        const afterAnchor = document.querySelector("ytm-watch .player-size") || document.querySelector("ytm-watch .player-placeholder") || document.querySelector("#app .player-placeholder-wrapper");
-        if (beforeAnchor && beforeAnchor.parentElement) {
-          ui.belowStage.classList.remove("sf-mobile-fallback");
-          const parent = beforeAnchor.parentElement;
-          if (ui.belowStage.parentElement !== parent) {
-            parent.insertBefore(ui.belowStage, beforeAnchor);
-          }
-          if (ui.sidebar.previousElementSibling !== ui.belowStage) {
-            parent.insertBefore(ui.sidebar, ui.belowStage.nextSibling);
-          }
-        } else if (afterAnchor && afterAnchor.parentElement) {
-          ui.belowStage.classList.remove("sf-mobile-fallback");
-          const parent = afterAnchor.parentElement;
-          if (ui.belowStage.previousElementSibling !== afterAnchor) {
-            parent.insertBefore(ui.belowStage, afterAnchor.nextSibling);
-          }
-          if (ui.sidebar.previousElementSibling !== ui.belowStage) {
-            parent.insertBefore(ui.sidebar, ui.belowStage.nextSibling);
-          }
-        } else {
-          const appRoot = document.querySelector("ytm-watch") || document.getElementById("app") || document.body;
-          if (appRoot && !ui.belowStage.isConnected) {
-            ui.belowStage.classList.add("sf-mobile-fallback");
-            appRoot.appendChild(ui.belowStage);
-            appRoot.appendChild(ui.sidebar);
-          }
+      const isTheater = Boolean(document.querySelector("ytd-watch-flexy[theater]"));
+      const fullBleed = document.getElementById("full-bleed-container");
+      const belowEl = document.getElementById("below");
+      if (isTheater && fullBleed && fullBleed.parentElement) {
+        if (ui.belowStage.previousElementSibling !== fullBleed) {
+          fullBleed.parentElement.insertBefore(ui.belowStage, fullBleed.nextSibling);
         }
-      } else {
-        const isTheater = Boolean(document.querySelector("ytd-watch-flexy[theater]"));
-        const fullBleed = document.getElementById("full-bleed-container");
-        const belowEl = document.getElementById("below");
-        if (isTheater && fullBleed && fullBleed.parentElement) {
-          if (ui.belowStage.previousElementSibling !== fullBleed) {
-            fullBleed.parentElement.insertBefore(ui.belowStage, fullBleed.nextSibling);
-          }
-        } else if (belowEl) {
-          if (ui.belowStage.parentElement !== belowEl || belowEl.firstElementChild !== ui.belowStage) {
-            belowEl.insertBefore(ui.belowStage, belowEl.firstChild);
-          }
+      } else if (belowEl) {
+        if (ui.belowStage.parentElement !== belowEl || belowEl.firstElementChild !== ui.belowStage) {
+          belowEl.insertBefore(ui.belowStage, belowEl.firstChild);
         }
-        const secondaryInner = document.getElementById("secondary-inner") || document.getElementById("secondary");
-        if (secondaryInner) {
-          if (ui.sidebar.parentElement !== secondaryInner || secondaryInner.firstElementChild !== ui.sidebar) {
-            secondaryInner.insertBefore(ui.sidebar, secondaryInner.firstChild);
-          }
+      }
+      const secondaryInner = document.getElementById("secondary-inner") || document.getElementById("secondary");
+      if (secondaryInner) {
+        if (ui.sidebar.parentElement !== secondaryInner || secondaryInner.firstElementChild !== ui.sidebar) {
+          secondaryInner.insertBefore(ui.sidebar, secondaryInner.firstChild);
         }
       }
       syncOverlayVisibility();
@@ -1739,13 +1583,13 @@ ${body}`;
       return ans;
     }
     window.setInterval(() => {
-      ensureMounted();
       const vid = getWatchVideoId();
       if (vid && vid !== currentVideoId) {
         onVideoChanged(vid);
         return;
       }
       if (!vid) return;
+      ensureMounted();
       if (!videoData || !videoData.cues.length) return;
       const video = getYtVideo();
       if (!video) return;
@@ -2026,7 +1870,6 @@ ${body}`;
         vaultName: cfg.obsidianVault
       });
     }
-    ensureMounted();
     const initVid = getWatchVideoId();
     if (initVid) onVideoChanged(initVid);
   }

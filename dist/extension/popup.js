@@ -2,13 +2,13 @@
 (() => {
   // src/types.ts
   var DEFAULT_SETTINGS = {
-    llmBaseUrl: "https://api.openai.com/v1",
+    llmBaseUrl: "https://api.siliconflow.cn/v1",
     llmApiKey: "",
-    llmModel: "gpt-4o-mini",
+    llmModel: "deepseek-ai/DeepSeek-V4.1-Flash",
     llmConcurrency: 8,
-    asrBaseUrl: "https://api.groq.com/openai/v1",
+    asrBaseUrl: "https://api.siliconflow.cn/v1",
     asrApiKey: "",
-    asrModel: "whisper-large-v3-turbo",
+    asrModel: "FunAudioLLM/SenseVoiceSmall",
     obsidianVault: ""
   };
 
@@ -27,7 +27,7 @@
       });
     }
     try {
-      const raw = typeof GM_getValue === "function" ? GM_getValue(SETTINGS_KEY, "") : localStorage.getItem(SETTINGS_KEY) || "";
+      const raw = localStorage.getItem(SETTINGS_KEY) || "";
       if (raw) {
         return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
       }
@@ -49,12 +49,7 @@
       });
       return merged;
     }
-    const serialized = JSON.stringify(merged);
-    if (typeof GM_setValue === "function") {
-      GM_setValue(SETTINGS_KEY, serialized);
-    } else {
-      localStorage.setItem(SETTINGS_KEY, serialized);
-    }
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
     return merged;
   }
 

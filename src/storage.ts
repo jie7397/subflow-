@@ -1,8 +1,5 @@
 import { CachedVideoData, DEFAULT_SETTINGS, SubFlowSettings } from "./types";
 
-declare const GM_getValue: ((key: string, def?: string) => string) | undefined;
-declare const GM_setValue: ((key: string, val: string) => void) | undefined;
-
 const SETTINGS_KEY = "subflow_settings_v2";
 const IDB_NAME = "subflow_cache_db";
 const IDB_STORE = "videos";
@@ -21,10 +18,7 @@ export async function getSettings(): Promise<SubFlowSettings> {
     });
   }
   try {
-    const raw =
-      typeof GM_getValue === "function"
-        ? GM_getValue(SETTINGS_KEY, "")
-        : localStorage.getItem(SETTINGS_KEY) || "";
+    const raw = localStorage.getItem(SETTINGS_KEY) || "";
     if (raw) {
       return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
     }
@@ -50,12 +44,7 @@ export async function saveSettings(partial: Partial<SubFlowSettings>): Promise<S
     return merged;
   }
 
-  const serialized = JSON.stringify(merged);
-  if (typeof GM_setValue === "function") {
-    GM_setValue(SETTINGS_KEY, serialized);
-  } else {
-    localStorage.setItem(SETTINGS_KEY, serialized);
-  }
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
   return merged;
 }
 

@@ -10,13 +10,13 @@ export interface SubFlowSettings {
 }
 
 export const DEFAULT_SETTINGS: SubFlowSettings = {
-  llmBaseUrl: "https://api.openai.com/v1",
+  llmBaseUrl: "https://api.siliconflow.cn/v1",
   llmApiKey: "",
-  llmModel: "gpt-4o-mini",
+  llmModel: "deepseek-ai/DeepSeek-V4.1-Flash",
   llmConcurrency: 8,
-  asrBaseUrl: "https://api.groq.com/openai/v1",
+  asrBaseUrl: "https://api.siliconflow.cn/v1",
   asrApiKey: "",
-  asrModel: "whisper-large-v3-turbo",
+  asrModel: "FunAudioLLM/SenseVoiceSmall",
   obsidianVault: "",
 };
 
