@@ -31,15 +31,23 @@
 
 ### 2. 手机端（iPhone / iPad Safari & Android）
 
-- **iPhone / iPad（Safari 一键安装，推荐）**：
-  1. 在 App Store 安装免费的开源脚本扩展 **[Stay](https://apps.apple.com/app/stay-for-safari/id1591620171)**（或 **Userscripts**），并在系统 `设置 → App → Safari → 扩展` 中开启权限。
-  2. 在手机 Safari 中直接点击下方一键安装链接，在弹出的提示中点 **安装/创建**：
-     👉 **[点击一键安装 SubFlow 手机/桌面通用脚本 (`subflow.user.js`)](https://raw.githubusercontent.com/jie7397/subflow-/main/dist/subflow.user.js)**
-  3. 用手机 Safari 打开 `https://m.youtube.com` 任意视频，点视频下方的 **`⚙️`** 粘贴 API Key 即可躺着看双语课！
-  *(备选：iOS 上也可使用 **Orion 浏览器** 直接加载 `dist/extension`。)*
+> **为什么手机直接点 `.user.js` 链接只会出来一堆代码文本？**  
+> 手机自带浏览器默认不识别脚本，且 GitHub `raw` 链接返回的是纯文本（`text/plain`）。需要先装一个免费的脚本扩展容器，并在容器里**通过链接导入**：
 
-- **Android 手机**：
-  - 使用 **Edge 手机版**、**Firefox 手机版（装 Tampermonkey）** 或 **狐猴浏览器（Lemur）**，可直接加载 `dist/extension` 或点击上方 `subflow.user.js` 链接一键安装，访问 `https://m.youtube.com` 即可生效。
+- **iPhone / iPad（Safari + Stay，实测最稳）**：
+  1. 在 App Store 免费安装 **[Stay](https://apps.apple.com/app/stay-for-safari/id1591620171)**。
+  2. 打开系统 **`设置 → App → Safari 浏览器 → 扩展 → Stay`**，开启 **允许扩展**（下方网页权限设为允许）。
+  3. 复制下方脚本直链：
+     ```text
+     https://raw.githubusercontent.com/jie7397/subflow-/main/dist/subflow.user.js
+     ```
+  4. 打开手机桌面上的 **Stay App** → 点击右上角 **`+`** → 选择 **`从链接 (Link)`** → 粘贴上面的链接并点右上角 **`继续 / 创建`**。
+     *(或者：在 Safari 打开上述代码文本页后，点击地址栏旁的扩展图标 🧩 → 点 **Stay** 即可识别并安装。)*
+  5. 用 Safari 打开 `https://m.youtube.com` 任意视频，点视频下方的 **`⚙️`** 一键选「硅基流动」并粘贴 API Key 即可使用！
+
+- **Android 手机**（注：安卓版 Chrome 官方不支持任何扩展，需换用以下任一浏览器）：
+  - **Edge 手机版 / Firefox 手机版 / 狐猴浏览器（Lemur）**：先在浏览器扩展商店安装 **Tampermonkey（篡改猴）**，打开篡改猴面板 → **实用工具 → 从 URL 安装**，粘贴上方 `subflow.user.js` 直链点击安装；随后访问 `https://m.youtube.com` 即可。
+  - **Via 浏览器 / X 浏览器**：进入浏览器 `设置 → 脚本 → 添加脚本（通过链接）`，粘贴上方直链即可生效。
 
 ---
 
