@@ -122,30 +122,16 @@ export async function openInObsidianApp(params: {
   starredIds: Set<number>;
   notes: string;
   qaHistory: QARecord[];
-  vaultName?: string;
   folderPath?: string;
   customTitle?: string;
   langMode?: TranscriptExportLang;
 }): Promise<void> {
   const { noteTitle, content } = buildMarkdownContent(params);
 
-  // Smartly separate top-level Vault name vs vault-relative subfolder path
-  let vault = (params.vaultName || "").trim().replace(/^\/+|\/+$/g, "");
-  let folder = (params.folderPath || "").trim().replace(/^\/+|\/+$/g, "");
-
-  if (vault.includes("/")) {
-    const [firstSeg, ...restSegs] = vault.split("/").filter(Boolean);
-    vault = firstSeg || "";
-    const extraFolder = restSegs.join("/");
-    folder = [extraFolder, folder].filter(Boolean).join("/");
-  }
-
+  // Omit `vault=` so Obsidian always targets the user's active/last-opened vault (never triggers "Vault not found")
+  const folder = (params.folderPath || "").trim().replace(/^\/+|\/+$/g, "");
   const filePath = folder ? `${folder}/${noteTitle}` : noteTitle;
-  const queryParts: string[] = [];
-  if (vault) {
-    queryParts.push(`vault=${encodeURIComponent(vault)}`);
-  }
-  queryParts.push(`file=${encodeURIComponent(filePath)}`);
+  const queryParts: string[] = [`file=${encodeURIComponent(filePath)}`];
 
   // Copy full Markdown via Clipboard + `clipboard=true` so browser URL length limits (~2KB) never truncate long notes!
   let copiedToClipboard = false;

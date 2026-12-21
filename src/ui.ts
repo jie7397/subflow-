@@ -540,12 +540,6 @@ export function startSubFlowContentUI(): void {
       placeholder: "可选：库内子文件夹 (如 课程笔记/CS336，留空则存根目录)",
       onKeydown: onObsKeydown,
     });
-    ui.obsVault = h("input", {
-      className: "sf-input",
-      type: "text",
-      placeholder: "单库用户请保持留空（自动写入当前打开的库）",
-      onKeydown: onObsKeydown,
-    });
 
     const makeLangBtn = (mode: TranscriptExportLang, label: string) =>
       h(
@@ -588,12 +582,8 @@ export function startSubFlowContentUI(): void {
           ]),
           h("div", { className: "sf-field" }, [h("label", { text: "笔记文件名" }), ui.obsTitle]),
           h("div", { className: "sf-field" }, [
-            h("label", { text: "保存到子文件夹 (可选，不存在会自动创建)" }),
+            h("label", { text: "保存到子文件夹 (可选，自动写入你当前打开的 Obsidian 库)" }),
             ui.obsFolder,
-          ]),
-          h("div", { className: "sf-field" }, [
-            h("label", { text: "高级：指定顶层仓库名 Vault (单库用户请留空！不要填子文件夹名)" }),
-            ui.obsVault,
           ]),
           h("div", { style: { display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "6px" } }, [
             h(
@@ -1224,7 +1214,6 @@ export function startSubFlowContentUI(): void {
     const cfg = await getSettings();
     ui.obsTitle.value = sanitizeNoteTitle(videoData.title, videoData.video_id);
     ui.obsFolder.value = cfg.obsidianFolder || "";
-    ui.obsVault.value = cfg.obsidianVault || "";
     ui.obsidianBackdrop.classList.add("sf-open");
     setTimeout(() => ui.obsFolder.focus(), 40);
   }
@@ -1232,12 +1221,11 @@ export function startSubFlowContentUI(): void {
   async function confirmObsidianExport() {
     if (!videoData) return;
     const folderPath = (ui.obsFolder.value || "").trim();
-    const vaultName = (ui.obsVault.value || "").trim();
     const customTitle = (ui.obsTitle.value || "").trim();
 
     await saveSettings({
       obsidianFolder: folderPath,
-      obsidianVault: vaultName,
+      obsidianVault: "",
     });
     ui.obsidianBackdrop.classList.remove("sf-open");
 
@@ -1246,7 +1234,6 @@ export function startSubFlowContentUI(): void {
       starredIds,
       notes: ui.notesArea?.value || "",
       qaHistory,
-      vaultName,
       folderPath,
       customTitle,
       langMode: exportLangMode,

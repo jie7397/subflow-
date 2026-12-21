@@ -21,18 +21,25 @@
     return typeof chrome !== "undefined" && Boolean(chrome.storage && chrome.storage.local);
   }
   async function getSettings() {
+    const normalize = (saved) => {
+      const merged = { ...DEFAULT_SETTINGS, ...saved };
+      if (merged.obsidianVault && !merged.obsidianFolder) {
+        merged.obsidianFolder = merged.obsidianVault;
+      }
+      merged.obsidianVault = "";
+      return merged;
+    };
     if (hasChromeStorage()) {
       return new Promise((resolve) => {
         chrome.storage.local.get([SETTINGS_KEY], (res) => {
-          const saved = res[SETTINGS_KEY] || {};
-          resolve({ ...DEFAULT_SETTINGS, ...saved });
+          resolve(normalize(res[SETTINGS_KEY] || {}));
         });
       });
     }
     try {
       const raw = localStorage.getItem(SETTINGS_KEY) || "";
       if (raw) {
-        return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+        return normalize(JSON.parse(raw));
       }
     } catch {
     }
@@ -848,20 +855,9 @@ ${ctxText}
   }
   async function openInObsidianApp(params) {
     const { noteTitle, content } = buildMarkdownContent(params);
-    let vault = (params.vaultName || "").trim().replace(/^\/+|\/+$/g, "");
-    let folder = (params.folderPath || "").trim().replace(/^\/+|\/+$/g, "");
-    if (vault.includes("/")) {
-      const [firstSeg, ...restSegs] = vault.split("/").filter(Boolean);
-      vault = firstSeg || "";
-      const extraFolder = restSegs.join("/");
-      folder = [extraFolder, folder].filter(Boolean).join("/");
-    }
+    const folder = (params.folderPath || "").trim().replace(/^\/+|\/+$/g, "");
     const filePath = folder ? `${folder}/${noteTitle}` : noteTitle;
-    const queryParts = [];
-    if (vault) {
-      queryParts.push(`vault=${encodeURIComponent(vault)}`);
-    }
-    queryParts.push(`file=${encodeURIComponent(filePath)}`);
+    const queryParts = [`file=${encodeURIComponent(filePath)}`];
     let copiedToClipboard = false;
     try {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
@@ -1369,12 +1365,6 @@ ${body}`;
         placeholder: "\u53EF\u9009\uFF1A\u5E93\u5185\u5B50\u6587\u4EF6\u5939 (\u5982 \u8BFE\u7A0B\u7B14\u8BB0/CS336\uFF0C\u7559\u7A7A\u5219\u5B58\u6839\u76EE\u5F55)",
         onKeydown: onObsKeydown
       });
-      ui.obsVault = h("input", {
-        className: "sf-input",
-        type: "text",
-        placeholder: "\u5355\u5E93\u7528\u6237\u8BF7\u4FDD\u6301\u7559\u7A7A\uFF08\u81EA\u52A8\u5199\u5165\u5F53\u524D\u6253\u5F00\u7684\u5E93\uFF09",
-        onKeydown: onObsKeydown
-      });
       const makeLangBtn = (mode, label) => h(
         "button",
         {
@@ -1413,12 +1403,8 @@ ${body}`;
             ]),
             h("div", { className: "sf-field" }, [h("label", { text: "\u7B14\u8BB0\u6587\u4EF6\u540D" }), ui.obsTitle]),
             h("div", { className: "sf-field" }, [
-              h("label", { text: "\u4FDD\u5B58\u5230\u5B50\u6587\u4EF6\u5939 (\u53EF\u9009\uFF0C\u4E0D\u5B58\u5728\u4F1A\u81EA\u52A8\u521B\u5EFA)" }),
+              h("label", { text: "\u4FDD\u5B58\u5230\u5B50\u6587\u4EF6\u5939 (\u53EF\u9009\uFF0C\u81EA\u52A8\u5199\u5165\u4F60\u5F53\u524D\u6253\u5F00\u7684 Obsidian \u5E93)" }),
               ui.obsFolder
-            ]),
-            h("div", { className: "sf-field" }, [
-              h("label", { text: "\u9AD8\u7EA7\uFF1A\u6307\u5B9A\u9876\u5C42\u4ED3\u5E93\u540D Vault (\u5355\u5E93\u7528\u6237\u8BF7\u7559\u7A7A\uFF01\u4E0D\u8981\u586B\u5B50\u6587\u4EF6\u5939\u540D)" }),
-              ui.obsVault
             ]),
             h("div", { style: { display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "6px" } }, [
               h(
@@ -1984,18 +1970,16 @@ ${body}`;
       const cfg = await getSettings();
       ui.obsTitle.value = sanitizeNoteTitle(videoData.title, videoData.video_id);
       ui.obsFolder.value = cfg.obsidianFolder || "";
-      ui.obsVault.value = cfg.obsidianVault || "";
       ui.obsidianBackdrop.classList.add("sf-open");
       setTimeout(() => ui.obsFolder.focus(), 40);
     }
     async function confirmObsidianExport() {
       if (!videoData) return;
       const folderPath = (ui.obsFolder.value || "").trim();
-      const vaultName = (ui.obsVault.value || "").trim();
       const customTitle = (ui.obsTitle.value || "").trim();
       await saveSettings({
         obsidianFolder: folderPath,
-        obsidianVault: vaultName
+        obsidianVault: ""
       });
       ui.obsidianBackdrop.classList.remove("sf-open");
       await openInObsidianApp({
@@ -2003,7 +1987,6 @@ ${body}`;
         starredIds,
         notes: ui.notesArea?.value || "",
         qaHistory,
-        vaultName,
         folderPath,
         customTitle,
         langMode: exportLangMode

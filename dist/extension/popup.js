@@ -19,18 +19,25 @@
     return typeof chrome !== "undefined" && Boolean(chrome.storage && chrome.storage.local);
   }
   async function getSettings() {
+    const normalize = (saved) => {
+      const merged = { ...DEFAULT_SETTINGS, ...saved };
+      if (merged.obsidianVault && !merged.obsidianFolder) {
+        merged.obsidianFolder = merged.obsidianVault;
+      }
+      merged.obsidianVault = "";
+      return merged;
+    };
     if (hasChromeStorage()) {
       return new Promise((resolve) => {
         chrome.storage.local.get([SETTINGS_KEY], (res) => {
-          const saved = res[SETTINGS_KEY] || {};
-          resolve({ ...DEFAULT_SETTINGS, ...saved });
+          resolve(normalize(res[SETTINGS_KEY] || {}));
         });
       });
     }
     try {
       const raw = localStorage.getItem(SETTINGS_KEY) || "";
       if (raw) {
-        return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+        return normalize(JSON.parse(raw));
       }
     } catch {
     }

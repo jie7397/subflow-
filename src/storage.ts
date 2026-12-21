@@ -9,18 +9,27 @@ function hasChromeStorage(): boolean {
 }
 
 export async function getSettings(): Promise<SubFlowSettings> {
+  const normalize = (saved: Partial<SubFlowSettings>): SubFlowSettings => {
+    const merged: SubFlowSettings = { ...DEFAULT_SETTINGS, ...saved };
+    // Migrate legacy `obsidianVault` value (where users often typed a subfolder name) to `obsidianFolder`
+    if (merged.obsidianVault && !merged.obsidianFolder) {
+      merged.obsidianFolder = merged.obsidianVault;
+    }
+    merged.obsidianVault = "";
+    return merged;
+  };
+
   if (hasChromeStorage()) {
     return new Promise((resolve) => {
       chrome.storage.local.get([SETTINGS_KEY], (res) => {
-        const saved = res[SETTINGS_KEY] || {};
-        resolve({ ...DEFAULT_SETTINGS, ...saved });
+        resolve(normalize(res[SETTINGS_KEY] || {}));
       });
     });
   }
   try {
     const raw = localStorage.getItem(SETTINGS_KEY) || "";
     if (raw) {
-      return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+      return normalize(JSON.parse(raw));
     }
   } catch {
     // ignore

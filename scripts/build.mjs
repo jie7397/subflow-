@@ -51,7 +51,7 @@ const manifest = {
   manifest_version: 3,
   name: "SubFlow · AI 双语视频伴学扩展",
   short_name: "SubFlow",
-  version: "0.3.3",
+  version: "0.3.4",
   description:
     "纯前端 AI 双语字幕、无字幕视频语音识别、章节导览、随堂上下文 AI 助教与一键导出 Obsidian（零后端服务器，支持硅基流动/DeepSeek/OpenAI/Gemini）。",
   icons: {
@@ -90,4 +90,4 @@ const manifest = {
 
 writeFileSync(resolve(EXT_DIR, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
 
-console.log("✅ Built desktop MV3 extension -> dist/extension/ (v0.3.3)");
+console.log("✅ Built desktop MV3 extension -> dist/extension/ (v0.3.4)");
