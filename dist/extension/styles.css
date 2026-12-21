@@ -5,6 +5,7 @@
 #sf-ext-sidebar,
 #sf-ext-player-overlay,
 #sf-ext-modal-backdrop,
+#sf-ext-fab,
 .sf-toast {
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", sans-serif !important;
   box-sizing: border-box !important;
@@ -448,6 +449,38 @@
   padding: 10px 14px;
   border-radius: 8px;
   font-size: 12.5px;
-  z-index: 99999;
+  z-index: 2147483646;
   display: none;
+}
+
+#sf-ext-modal-backdrop {
+  z-index: 2147483645 !important;
+}
+
+/* Mobile & Universal Floating Quick-Access Pill (guarantees SubFlow ⚙️ is ALWAYS reachable on mobile!) */
+#sf-ext-fab {
+  position: fixed;
+  right: 12px;
+  bottom: 68px;
+  z-index: 2147483640;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #0284c7, #1d4ed8);
+  color: #ffffff;
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  box-shadow: 0 6px 18px rgba(2, 132, 199, 0.45);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#sf-ext-below-stage.sf-mobile-fallback {
+  position: relative;
+  z-index: 3;
+  margin: calc(48px + 56.25vw + 8px) 8px 8px 8px;
 }

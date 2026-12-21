@@ -1004,13 +1004,21 @@ ${body}`;
       while (node && node.firstChild) node.removeChild(node.firstChild);
     }
     function getWatchVideoId() {
-      if (!location.pathname.startsWith("/watch")) return null;
-      return new URLSearchParams(location.search).get("v");
+      if (location.pathname.startsWith("/watch")) {
+        return new URLSearchParams(location.search).get("v");
+      }
+      const shortsMatch = location.pathname.match(/^\/shorts\/([a-zA-Z0-9_-]{6,})/);
+      if (shortsMatch) return shortsMatch[1];
+      return null;
     }
     function getYtVideo() {
       return document.querySelector("#movie_player video.html5-main-video") || document.querySelector("video.html5-main-video") || document.querySelector("video");
     }
     function extractFromPageBridge(videoId) {
+      const directFn = window.__SUBFLOW_EXTRACT_MEDIA__;
+      if (typeof directFn === "function") {
+        return directFn(videoId);
+      }
       return new Promise((resolve, reject) => {
         const reqId = `sf_${Date.now()}_${Math.random().toString(36).slice(2)}`;
         const timer = window.setTimeout(() => {
@@ -1018,7 +1026,7 @@ ${body}`;
           reject(new Error("\u8BFB\u53D6\u9875\u9762\u5A92\u4F53\u4FE1\u606F\u8D85\u65F6\uFF0C\u8BF7\u5237\u65B0\u9875\u9762\u91CD\u8BD5"));
         }, 12e3);
         function onMsg(ev) {
-          if (ev.source !== window || !ev.data || ev.data.source !== "SUBFLOW_BRIDGE_RES") return;
+          if (!ev.data || ev.data.source !== "SUBFLOW_BRIDGE_RES") return;
           if (ev.data.reqId !== reqId) return;
           clearTimeout(timer);
           window.removeEventListener("message", onMsg);
@@ -1032,7 +1040,10 @@ ${body}`;
     function showToast(msg) {
       if (!ui.toast) {
         ui.toast = h("div", { className: "sf-toast" });
-        document.body.appendChild(ui.toast);
+      }
+      const host = document.body || document.documentElement;
+      if (host && ui.toast.parentElement !== host) {
+        host.appendChild(ui.toast);
       }
       ui.toast.textContent = msg;
       ui.toast.style.display = "block";
@@ -1400,10 +1411,44 @@ ${body}`;
           ])
         ]
       );
-      document.body.appendChild(ui.settingsBackdrop);
+      const host = document.body || document.documentElement;
+      if (host && !ui.settingsBackdrop.isConnected) {
+        host.appendChild(ui.settingsBackdrop);
+      }
+      if (!ui.fab) {
+        ui.fab = h(
+          "button",
+          {
+            id: "sf-ext-fab",
+            type: "button",
+            title: "SubFlow \u53CC\u8BED\u4F34\u5B66\u8BBE\u7F6E / \u5B9A\u4F4D\u5B57\u5E55\u53F0",
+            onClick: () => {
+              const vid = getWatchVideoId();
+              if (!vid) {
+                openSettingsModal();
+                showToast("\u{1F4A1} \u5DF2\u6253\u5F00\u914D\u7F6E\uFF0C\u70B9\u5F00\u4EFB\u610F YouTube \u89C6\u9891\u5373\u53EF\u6302\u8F7D\u53CC\u8BED\u5B57\u5E55");
+                return;
+              }
+              ensureMounted();
+              if (ui.belowStage && ui.belowStage.isConnected) {
+                ui.belowStage.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              }
+              openSettingsModal();
+            }
+          },
+          ["SubFlow \u2699\uFE0F"]
+        );
+      }
+      if (host && !ui.fab.isConnected) {
+        host.appendChild(ui.fab);
+      }
     }
     async function openSettingsModal() {
       buildUI();
+      const host = document.body || document.documentElement;
+      if (host && !ui.settingsBackdrop.isConnected) {
+        host.appendChild(ui.settingsBackdrop);
+      }
       const cfg = await getSettings();
       ui.cfgBase.value = cfg.llmBaseUrl;
       ui.cfgKey.value = cfg.llmApiKey;
@@ -1428,24 +1473,51 @@ ${body}`;
       showToast("\u2705 \u8BBE\u7F6E\u5DF2\u4FDD\u5B58\u5728\u672C\u5730\u6D4F\u89C8\u5668");
     }
     function ensureMounted() {
-      if (!getWatchVideoId()) return;
       buildUI();
+      const host = document.body || document.documentElement;
+      if (host) {
+        if (ui.settingsBackdrop && !ui.settingsBackdrop.isConnected) host.appendChild(ui.settingsBackdrop);
+        if (ui.fab && !ui.fab.isConnected) host.appendChild(ui.fab);
+      }
       const mobile = isMobilePage();
+      const onWatch = Boolean(getWatchVideoId());
+      if (ui.fab) {
+        ui.fab.style.display = mobile || !onWatch ? "inline-flex" : "none";
+      }
+      if (!onWatch) return;
       ui.belowStage.classList.toggle("sf-mobile", mobile);
       ui.sidebar.classList.toggle("sf-mobile", mobile);
-      const moviePlayer = document.getElementById("movie_player") || document.getElementById("player-container-id");
+      const moviePlayer = document.getElementById("movie_player") || document.getElementById("player-container-id") || document.getElementById("player");
       if (moviePlayer && ui.playerOverlay.parentElement !== moviePlayer) {
         moviePlayer.appendChild(ui.playerOverlay);
       }
       if (mobile) {
-        const mobileAnchor = document.querySelector("ytm-slim-video-metadata-section-renderer") || document.querySelector("ytm-single-column-watch-next-results-renderer") || document.querySelector("ytm-watch .watch-below-the-player");
-        if (mobileAnchor && mobileAnchor.parentElement) {
-          const parent = mobileAnchor.parentElement;
+        const beforeAnchor = document.querySelector("ytm-slim-video-metadata-section-renderer") || document.querySelector("ytm-watch ytm-companion-slot") || document.querySelector("ytm-watch ytm-item-section-renderer") || document.querySelector("ytm-single-column-watch-next-results-renderer") || document.querySelector("ytm-watch .watch-below-the-player") || document.querySelector("#watch-below-the-player, .watch-below-the-player") || document.querySelector(".related-chips-slot-wrapper");
+        const afterAnchor = document.querySelector("ytm-watch .player-size") || document.querySelector("ytm-watch .player-placeholder") || document.querySelector("#app .player-placeholder-wrapper");
+        if (beforeAnchor && beforeAnchor.parentElement) {
+          ui.belowStage.classList.remove("sf-mobile-fallback");
+          const parent = beforeAnchor.parentElement;
           if (ui.belowStage.parentElement !== parent) {
-            parent.insertBefore(ui.belowStage, mobileAnchor);
+            parent.insertBefore(ui.belowStage, beforeAnchor);
           }
           if (ui.sidebar.previousElementSibling !== ui.belowStage) {
             parent.insertBefore(ui.sidebar, ui.belowStage.nextSibling);
+          }
+        } else if (afterAnchor && afterAnchor.parentElement) {
+          ui.belowStage.classList.remove("sf-mobile-fallback");
+          const parent = afterAnchor.parentElement;
+          if (ui.belowStage.previousElementSibling !== afterAnchor) {
+            parent.insertBefore(ui.belowStage, afterAnchor.nextSibling);
+          }
+          if (ui.sidebar.previousElementSibling !== ui.belowStage) {
+            parent.insertBefore(ui.sidebar, ui.belowStage.nextSibling);
+          }
+        } else {
+          const appRoot = document.querySelector("ytm-watch") || document.getElementById("app") || document.body;
+          if (appRoot && !ui.belowStage.isConnected) {
+            ui.belowStage.classList.add("sf-mobile-fallback");
+            appRoot.appendChild(ui.belowStage);
+            appRoot.appendChild(ui.sidebar);
           }
         }
       } else {
@@ -1667,13 +1739,13 @@ ${body}`;
       return ans;
     }
     window.setInterval(() => {
+      ensureMounted();
       const vid = getWatchVideoId();
       if (vid && vid !== currentVideoId) {
         onVideoChanged(vid);
         return;
       }
       if (!vid) return;
-      ensureMounted();
       if (!videoData || !videoData.cues.length) return;
       const video = getYtVideo();
       if (!video) return;
@@ -1954,6 +2026,7 @@ ${body}`;
         vaultName: cfg.obsidianVault
       });
     }
+    ensureMounted();
     const initVid = getWatchVideoId();
     if (initVid) onVideoChanged(initVid);
   }

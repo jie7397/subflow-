@@ -1,26 +1,27 @@
 // ==UserScript==
 // @name         SubFlow · AI 双语视频伴学插件 (Desktop & Mobile Safari)
 // @namespace    https://github.com/jie7397/subflow-
-// @version      0.2.0
+// @version      0.2.2
 // @description  零后端服务器！在电脑与手机 YouTube (m.youtube.com) 原生挂载大模型精校双语字幕、无字幕语音识别、章节导览、随堂 AI 助教与一键导入 Obsidian。
 // @author       jie7397
 // @homepageURL  https://github.com/jie7397/subflow-
 // @downloadURL  https://raw.githubusercontent.com/jie7397/subflow-/main/dist/subflow.user.js
 // @updateURL    https://raw.githubusercontent.com/jie7397/subflow-/main/dist/subflow.user.js
-// @match        https://www.youtube.com/*
-// @match        https://m.youtube.com/*
+// @match        *://www.youtube.com/*
+// @match        *://m.youtube.com/*
+// @match        *://youtube.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM.xmlHttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @connect      *
-// @run-at       document-start
+// @run-at       document-end
 // ==/UserScript==
 
 "use strict";
 (() => {
   // src/styles.css
-  var styles_default = '/* Scoped SubFlow Styles for BOTH Desktop (www.youtube.com) & Mobile (m.youtube.com)\n   Uses explicit px units because desktop YouTube sets html { font-size: 10px }. */\n\n#sf-ext-below-stage,\n#sf-ext-sidebar,\n#sf-ext-player-overlay,\n#sf-ext-modal-backdrop,\n.sf-toast {\n  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", sans-serif !important;\n  box-sizing: border-box !important;\n}\n\n#sf-ext-below-stage *,\n#sf-ext-sidebar *,\n#sf-ext-player-overlay *,\n#sf-ext-modal-backdrop * {\n  box-sizing: border-box !important;\n}\n\n/* In-player floating subtitle overlay (also visible in Fullscreen) */\n#sf-ext-player-overlay {\n  display: none;\n  position: absolute;\n  left: 5%;\n  right: 5%;\n  bottom: 58px;\n  z-index: 65;\n  pointer-events: none;\n  text-align: center;\n}\n\n#sf-ext-player-overlay.sf-show {\n  display: block;\n}\n\n.sf-float-box {\n  display: inline-block;\n  background: rgba(8, 12, 20, 0.85);\n  backdrop-filter: blur(6px);\n  padding: 7px 16px;\n  border-radius: 10px;\n  border: 1px solid rgba(255, 255, 255, 0.14);\n  max-width: 95%;\n}\n\n/* Below-video docked subtitle stage */\n#sf-ext-below-stage {\n  margin: 10px 0 12px 0;\n  background: linear-gradient(180deg, #111827 0%, #0b101b 100%);\n  border: 1px solid #273248;\n  border-radius: 12px;\n  overflow: hidden;\n  color: #f1f5f9;\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);\n}\n\n#sf-ext-below-stage.sf-mobile {\n  margin: 6px 8px 8px 8px;\n  border-radius: 10px;\n}\n\n.sf-stage-sub-area {\n  min-height: 80px;\n  padding: 12px 18px;\n  display: flex;\n  flex-direction: column;\n  justify-content: center;\n  align-items: center;\n  text-align: center;\n  gap: 5px;\n}\n\n#sf-ext-below-stage.sf-mobile .sf-stage-sub-area {\n  min-height: 66px;\n  padding: 9px 12px;\n}\n\n.sf-stage-sub-area.sf-hidden {\n  display: none;\n}\n\n.sf-zh-line {\n  color: #fef08a;\n  font-size: 20px;\n  font-weight: 600;\n  line-height: 1.42;\n  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);\n}\n\n#sf-ext-below-stage.sf-mobile .sf-zh-line {\n  font-size: 16.5px;\n}\n\n.sf-en-line {\n  color: #cbd5e1;\n  font-size: 14px;\n  line-height: 1.38;\n}\n\n#sf-ext-below-stage.sf-mobile .sf-en-line {\n  font-size: 12.5px;\n}\n\n.sf-ctrl-bar {\n  background: #131a27;\n  border-top: 1px solid #273248;\n  padding: 7px 10px;\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n}\n\n.sf-ctrl-group {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 5px;\n}\n\n.sf-btn {\n  background: #1a2333;\n  color: #f1f5f9;\n  border: 1px solid #2b3850;\n  border-radius: 6px;\n  height: 28px;\n  padding: 0 9px;\n  font-size: 12px;\n  font-weight: 500;\n  cursor: pointer;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  white-space: nowrap;\n}\n\n.sf-btn:hover {\n  background: #243147;\n  border-color: #3f5275;\n}\n\n.sf-btn-primary {\n  background: #0284c7;\n  border-color: #0369a1;\n  color: #ffffff;\n  font-weight: 600;\n}\n\n.sf-btn-primary:hover {\n  background: #0ea5e9;\n}\n\n.sf-btn-active {\n  background: rgba(56, 189, 248, 0.18);\n  border-color: #38bdf8;\n  color: #38bdf8;\n}\n\n/* Companion Panel (Sidebar on Desktop, Below-Stage Drawer on Mobile m.youtube.com) */\n#sf-ext-sidebar {\n  width: 100%;\n  height: 560px;\n  margin-bottom: 16px;\n  background: #131a27;\n  border: 1px solid #273248;\n  border-radius: 12px;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  color: #f1f5f9;\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);\n}\n\n#sf-ext-sidebar.sf-mobile {\n  width: auto;\n  height: 370px;\n  margin: 0 8px 12px 8px;\n  border-radius: 10px;\n}\n\n#sf-ext-sidebar.sf-collapsed {\n  height: auto !important;\n}\n\n.sf-side-header {\n  height: 42px;\n  padding: 0 11px;\n  background: #0d131f;\n  border-bottom: 1px solid #273248;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-shrink: 0;\n}\n\n.sf-brand {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  font-size: 13px;\n  font-weight: 700;\n}\n\n.sf-badge {\n  background: linear-gradient(135deg, #0284c7, #2563eb);\n  color: #fff;\n  font-size: 10.5px;\n  padding: 2px 6px;\n  border-radius: 5px;\n  font-weight: 600;\n}\n\n.sf-domain-tag {\n  background: rgba(56, 189, 248, 0.14);\n  color: #7dd3fc;\n  border: 1px solid rgba(56, 189, 248, 0.3);\n  font-size: 10.5px;\n  padding: 1px 6px;\n  border-radius: 5px;\n  font-weight: 500;\n}\n\n.sf-progress-bar {\n  display: none;\n  padding: 6px 11px;\n  background: #172554;\n  border-bottom: 1px solid #1e40af;\n  font-size: 11.5px;\n  color: #bfdbfe;\n  align-items: center;\n  flex-shrink: 0;\n}\n\n.sf-progress-bar.sf-visible {\n  display: flex;\n}\n\n.sf-side-body {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n#sf-ext-sidebar.sf-collapsed .sf-side-body {\n  display: none;\n}\n\n.sf-tabs {\n  display: flex;\n  background: #0f1522;\n  border-bottom: 1px solid #273248;\n  flex-shrink: 0;\n}\n\n.sf-tab {\n  flex: 1;\n  padding: 9px 6px;\n  background: transparent;\n  border: none;\n  border-bottom: 2px solid transparent;\n  color: #94a3b8;\n  font-size: 12.5px;\n  font-weight: 600;\n  cursor: pointer;\n}\n\n.sf-tab.sf-active {\n  color: #38bdf8;\n  border-bottom-color: #38bdf8;\n  background: rgba(56, 189, 248, 0.06);\n}\n\n.sf-pane {\n  display: none;\n  flex: 1;\n  flex-direction: column;\n  overflow: hidden;\n  position: relative;\n}\n\n.sf-pane.sf-active {\n  display: flex;\n}\n\n.sf-toolbar {\n  padding: 7px 10px;\n  border-bottom: 1px solid #273248;\n  display: flex;\n  gap: 6px;\n  align-items: center;\n  flex-shrink: 0;\n}\n\n.sf-input {\n  flex: 1;\n  height: 30px;\n  background: #0b0f17;\n  color: #f1f5f9;\n  border: 1px solid #273248;\n  border-radius: 6px;\n  padding: 0 9px;\n  font-size: 12px;\n  outline: none;\n}\n\n.sf-input:focus {\n  border-color: #38bdf8;\n}\n\n.sf-scroll-list {\n  flex: 1;\n  overflow-y: auto;\n  padding: 8px 10px;\n  scroll-behavior: smooth;\n  -webkit-overflow-scrolling: touch;\n}\n\n.sf-cue-card {\n  padding: 8px 10px;\n  border-radius: 8px;\n  margin-bottom: 6px;\n  background: #1a2333;\n  border: 1px solid transparent;\n  cursor: pointer;\n}\n\n.sf-cue-card:hover { background: #222e42; }\n.sf-cue-card.sf-active { background: #1e3a5f; border-color: #38bdf8; }\n\n.sf-cue-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  margin-bottom: 3px;\n}\n\n.sf-ts {\n  font-family: "SF Mono", Menlo, monospace;\n  font-size: 11px;\n  color: #38bdf8;\n  font-weight: 600;\n}\n\n.sf-star {\n  background: none;\n  border: none;\n  color: #64748b;\n  font-size: 14px;\n  cursor: pointer;\n}\n\n.sf-star.sf-starred { color: #fbbf24; }\n.sf-cue-zh { font-size: 13.5px; color: #f8fafc; line-height: 1.46; font-weight: 500; margin-bottom: 2px; }\n.sf-cue-card.sf-active .sf-cue-zh { color: #fef08a; }\n.sf-cue-en { font-size: 12px; color: #94a3b8; line-height: 1.38; }\n\n.sf-follow-pill {\n  display: none;\n  position: absolute;\n  bottom: 12px;\n  left: 50%;\n  transform: translateX(-50%);\n  background: #0284c7;\n  color: #fff;\n  border: none;\n  border-radius: 999px;\n  padding: 5px 13px;\n  font-size: 12px;\n  font-weight: 600;\n  cursor: pointer;\n  z-index: 10;\n}\n\n.sf-follow-pill.sf-visible { display: block; }\n\n.sf-ch-card {\n  padding: 10px 11px;\n  border-radius: 8px;\n  background: #1a2333;\n  border: 1px solid #273248;\n  margin-bottom: 7px;\n  cursor: pointer;\n}\n.sf-ch-card:hover, .sf-ch-card.sf-active { background: #1e3a5f; border-color: #38bdf8; }\n.sf-ch-title { font-size: 13px; font-weight: 600; margin-bottom: 4px; display: flex; gap: 7px; align-items: center; }\n.sf-ch-sum { font-size: 12px; color: #94a3b8; line-height: 1.42; }\n\n.sf-tutor-wrap { flex: 1; display: flex; flex-direction: column; padding: 8px 10px; gap: 8px; overflow: hidden; }\n.sf-qa-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }\n.sf-qa-item { background: #1a2333; border: 1px solid #273248; border-radius: 8px; padding: 9px 11px; font-size: 12.5px; line-height: 1.52; }\n.sf-qa-q { color: #38bdf8; font-weight: 600; margin-bottom: 4px; }\n.sf-qa-a { color: #f1f5f9; white-space: pre-wrap; }\n.sf-textarea { width: 100%; height: 56px; background: #0b0f17; color: #f1f5f9; border: 1px solid #273248; border-radius: 6px; padding: 6px 8px; font-size: 12px; resize: none; outline: none; }\n\n/* In-Page Settings Modal (works seamlessly on Mobile Safari & Desktop!) */\n#sf-ext-modal-backdrop {\n  display: none;\n  position: fixed;\n  inset: 0;\n  background: rgba(0, 0, 0, 0.72);\n  z-index: 99998;\n  align-items: center;\n  justify-content: center;\n  padding: 12px;\n}\n\n#sf-ext-modal-backdrop.sf-open {\n  display: flex;\n}\n\n.sf-modal {\n  width: 100%;\n  max-width: 440px;\n  max-height: 88vh;\n  overflow-y: auto;\n  background: #131a27;\n  border: 1px solid #2b3850;\n  border-radius: 14px;\n  padding: 16px;\n  color: #f1f5f9;\n  display: flex;\n  flex-direction: column;\n  gap: 11px;\n  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);\n}\n\n.sf-field {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n.sf-field label {\n  font-size: 11.5px;\n  color: #94a3b8;\n}\n\n.sf-toast {\n  position: fixed;\n  bottom: 24px;\n  right: 20px;\n  background: #065f46;\n  border: 1px solid #10b981;\n  color: #ecfdf5;\n  padding: 10px 14px;\n  border-radius: 8px;\n  font-size: 12.5px;\n  z-index: 99999;\n  display: none;\n}\n';
+  var styles_default = '/* Scoped SubFlow Styles for BOTH Desktop (www.youtube.com) & Mobile (m.youtube.com)\n   Uses explicit px units because desktop YouTube sets html { font-size: 10px }. */\n\n#sf-ext-below-stage,\n#sf-ext-sidebar,\n#sf-ext-player-overlay,\n#sf-ext-modal-backdrop,\n#sf-ext-fab,\n.sf-toast {\n  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", sans-serif !important;\n  box-sizing: border-box !important;\n}\n\n#sf-ext-below-stage *,\n#sf-ext-sidebar *,\n#sf-ext-player-overlay *,\n#sf-ext-modal-backdrop * {\n  box-sizing: border-box !important;\n}\n\n/* In-player floating subtitle overlay (also visible in Fullscreen) */\n#sf-ext-player-overlay {\n  display: none;\n  position: absolute;\n  left: 5%;\n  right: 5%;\n  bottom: 58px;\n  z-index: 65;\n  pointer-events: none;\n  text-align: center;\n}\n\n#sf-ext-player-overlay.sf-show {\n  display: block;\n}\n\n.sf-float-box {\n  display: inline-block;\n  background: rgba(8, 12, 20, 0.85);\n  backdrop-filter: blur(6px);\n  padding: 7px 16px;\n  border-radius: 10px;\n  border: 1px solid rgba(255, 255, 255, 0.14);\n  max-width: 95%;\n}\n\n/* Below-video docked subtitle stage */\n#sf-ext-below-stage {\n  margin: 10px 0 12px 0;\n  background: linear-gradient(180deg, #111827 0%, #0b101b 100%);\n  border: 1px solid #273248;\n  border-radius: 12px;\n  overflow: hidden;\n  color: #f1f5f9;\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);\n}\n\n#sf-ext-below-stage.sf-mobile {\n  margin: 6px 8px 8px 8px;\n  border-radius: 10px;\n}\n\n.sf-stage-sub-area {\n  min-height: 80px;\n  padding: 12px 18px;\n  display: flex;\n  flex-direction: column;\n  justify-content: center;\n  align-items: center;\n  text-align: center;\n  gap: 5px;\n}\n\n#sf-ext-below-stage.sf-mobile .sf-stage-sub-area {\n  min-height: 66px;\n  padding: 9px 12px;\n}\n\n.sf-stage-sub-area.sf-hidden {\n  display: none;\n}\n\n.sf-zh-line {\n  color: #fef08a;\n  font-size: 20px;\n  font-weight: 600;\n  line-height: 1.42;\n  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);\n}\n\n#sf-ext-below-stage.sf-mobile .sf-zh-line {\n  font-size: 16.5px;\n}\n\n.sf-en-line {\n  color: #cbd5e1;\n  font-size: 14px;\n  line-height: 1.38;\n}\n\n#sf-ext-below-stage.sf-mobile .sf-en-line {\n  font-size: 12.5px;\n}\n\n.sf-ctrl-bar {\n  background: #131a27;\n  border-top: 1px solid #273248;\n  padding: 7px 10px;\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n}\n\n.sf-ctrl-group {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 5px;\n}\n\n.sf-btn {\n  background: #1a2333;\n  color: #f1f5f9;\n  border: 1px solid #2b3850;\n  border-radius: 6px;\n  height: 28px;\n  padding: 0 9px;\n  font-size: 12px;\n  font-weight: 500;\n  cursor: pointer;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  white-space: nowrap;\n}\n\n.sf-btn:hover {\n  background: #243147;\n  border-color: #3f5275;\n}\n\n.sf-btn-primary {\n  background: #0284c7;\n  border-color: #0369a1;\n  color: #ffffff;\n  font-weight: 600;\n}\n\n.sf-btn-primary:hover {\n  background: #0ea5e9;\n}\n\n.sf-btn-active {\n  background: rgba(56, 189, 248, 0.18);\n  border-color: #38bdf8;\n  color: #38bdf8;\n}\n\n/* Companion Panel (Sidebar on Desktop, Below-Stage Drawer on Mobile m.youtube.com) */\n#sf-ext-sidebar {\n  width: 100%;\n  height: 560px;\n  margin-bottom: 16px;\n  background: #131a27;\n  border: 1px solid #273248;\n  border-radius: 12px;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  color: #f1f5f9;\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);\n}\n\n#sf-ext-sidebar.sf-mobile {\n  width: auto;\n  height: 370px;\n  margin: 0 8px 12px 8px;\n  border-radius: 10px;\n}\n\n#sf-ext-sidebar.sf-collapsed {\n  height: auto !important;\n}\n\n.sf-side-header {\n  height: 42px;\n  padding: 0 11px;\n  background: #0d131f;\n  border-bottom: 1px solid #273248;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-shrink: 0;\n}\n\n.sf-brand {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  font-size: 13px;\n  font-weight: 700;\n}\n\n.sf-badge {\n  background: linear-gradient(135deg, #0284c7, #2563eb);\n  color: #fff;\n  font-size: 10.5px;\n  padding: 2px 6px;\n  border-radius: 5px;\n  font-weight: 600;\n}\n\n.sf-domain-tag {\n  background: rgba(56, 189, 248, 0.14);\n  color: #7dd3fc;\n  border: 1px solid rgba(56, 189, 248, 0.3);\n  font-size: 10.5px;\n  padding: 1px 6px;\n  border-radius: 5px;\n  font-weight: 500;\n}\n\n.sf-progress-bar {\n  display: none;\n  padding: 6px 11px;\n  background: #172554;\n  border-bottom: 1px solid #1e40af;\n  font-size: 11.5px;\n  color: #bfdbfe;\n  align-items: center;\n  flex-shrink: 0;\n}\n\n.sf-progress-bar.sf-visible {\n  display: flex;\n}\n\n.sf-side-body {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n#sf-ext-sidebar.sf-collapsed .sf-side-body {\n  display: none;\n}\n\n.sf-tabs {\n  display: flex;\n  background: #0f1522;\n  border-bottom: 1px solid #273248;\n  flex-shrink: 0;\n}\n\n.sf-tab {\n  flex: 1;\n  padding: 9px 6px;\n  background: transparent;\n  border: none;\n  border-bottom: 2px solid transparent;\n  color: #94a3b8;\n  font-size: 12.5px;\n  font-weight: 600;\n  cursor: pointer;\n}\n\n.sf-tab.sf-active {\n  color: #38bdf8;\n  border-bottom-color: #38bdf8;\n  background: rgba(56, 189, 248, 0.06);\n}\n\n.sf-pane {\n  display: none;\n  flex: 1;\n  flex-direction: column;\n  overflow: hidden;\n  position: relative;\n}\n\n.sf-pane.sf-active {\n  display: flex;\n}\n\n.sf-toolbar {\n  padding: 7px 10px;\n  border-bottom: 1px solid #273248;\n  display: flex;\n  gap: 6px;\n  align-items: center;\n  flex-shrink: 0;\n}\n\n.sf-input {\n  flex: 1;\n  height: 30px;\n  background: #0b0f17;\n  color: #f1f5f9;\n  border: 1px solid #273248;\n  border-radius: 6px;\n  padding: 0 9px;\n  font-size: 12px;\n  outline: none;\n}\n\n.sf-input:focus {\n  border-color: #38bdf8;\n}\n\n.sf-scroll-list {\n  flex: 1;\n  overflow-y: auto;\n  padding: 8px 10px;\n  scroll-behavior: smooth;\n  -webkit-overflow-scrolling: touch;\n}\n\n.sf-cue-card {\n  padding: 8px 10px;\n  border-radius: 8px;\n  margin-bottom: 6px;\n  background: #1a2333;\n  border: 1px solid transparent;\n  cursor: pointer;\n}\n\n.sf-cue-card:hover { background: #222e42; }\n.sf-cue-card.sf-active { background: #1e3a5f; border-color: #38bdf8; }\n\n.sf-cue-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  margin-bottom: 3px;\n}\n\n.sf-ts {\n  font-family: "SF Mono", Menlo, monospace;\n  font-size: 11px;\n  color: #38bdf8;\n  font-weight: 600;\n}\n\n.sf-star {\n  background: none;\n  border: none;\n  color: #64748b;\n  font-size: 14px;\n  cursor: pointer;\n}\n\n.sf-star.sf-starred { color: #fbbf24; }\n.sf-cue-zh { font-size: 13.5px; color: #f8fafc; line-height: 1.46; font-weight: 500; margin-bottom: 2px; }\n.sf-cue-card.sf-active .sf-cue-zh { color: #fef08a; }\n.sf-cue-en { font-size: 12px; color: #94a3b8; line-height: 1.38; }\n\n.sf-follow-pill {\n  display: none;\n  position: absolute;\n  bottom: 12px;\n  left: 50%;\n  transform: translateX(-50%);\n  background: #0284c7;\n  color: #fff;\n  border: none;\n  border-radius: 999px;\n  padding: 5px 13px;\n  font-size: 12px;\n  font-weight: 600;\n  cursor: pointer;\n  z-index: 10;\n}\n\n.sf-follow-pill.sf-visible { display: block; }\n\n.sf-ch-card {\n  padding: 10px 11px;\n  border-radius: 8px;\n  background: #1a2333;\n  border: 1px solid #273248;\n  margin-bottom: 7px;\n  cursor: pointer;\n}\n.sf-ch-card:hover, .sf-ch-card.sf-active { background: #1e3a5f; border-color: #38bdf8; }\n.sf-ch-title { font-size: 13px; font-weight: 600; margin-bottom: 4px; display: flex; gap: 7px; align-items: center; }\n.sf-ch-sum { font-size: 12px; color: #94a3b8; line-height: 1.42; }\n\n.sf-tutor-wrap { flex: 1; display: flex; flex-direction: column; padding: 8px 10px; gap: 8px; overflow: hidden; }\n.sf-qa-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }\n.sf-qa-item { background: #1a2333; border: 1px solid #273248; border-radius: 8px; padding: 9px 11px; font-size: 12.5px; line-height: 1.52; }\n.sf-qa-q { color: #38bdf8; font-weight: 600; margin-bottom: 4px; }\n.sf-qa-a { color: #f1f5f9; white-space: pre-wrap; }\n.sf-textarea { width: 100%; height: 56px; background: #0b0f17; color: #f1f5f9; border: 1px solid #273248; border-radius: 6px; padding: 6px 8px; font-size: 12px; resize: none; outline: none; }\n\n/* In-Page Settings Modal (works seamlessly on Mobile Safari & Desktop!) */\n#sf-ext-modal-backdrop {\n  display: none;\n  position: fixed;\n  inset: 0;\n  background: rgba(0, 0, 0, 0.72);\n  z-index: 99998;\n  align-items: center;\n  justify-content: center;\n  padding: 12px;\n}\n\n#sf-ext-modal-backdrop.sf-open {\n  display: flex;\n}\n\n.sf-modal {\n  width: 100%;\n  max-width: 440px;\n  max-height: 88vh;\n  overflow-y: auto;\n  background: #131a27;\n  border: 1px solid #2b3850;\n  border-radius: 14px;\n  padding: 16px;\n  color: #f1f5f9;\n  display: flex;\n  flex-direction: column;\n  gap: 11px;\n  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);\n}\n\n.sf-field {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n.sf-field label {\n  font-size: 11.5px;\n  color: #94a3b8;\n}\n\n.sf-toast {\n  position: fixed;\n  bottom: 24px;\n  right: 20px;\n  background: #065f46;\n  border: 1px solid #10b981;\n  color: #ecfdf5;\n  padding: 10px 14px;\n  border-radius: 8px;\n  font-size: 12.5px;\n  z-index: 2147483646;\n  display: none;\n}\n\n#sf-ext-modal-backdrop {\n  z-index: 2147483645 !important;\n}\n\n/* Mobile & Universal Floating Quick-Access Pill (guarantees SubFlow \u2699\uFE0F is ALWAYS reachable on mobile!) */\n#sf-ext-fab {\n  position: fixed;\n  right: 12px;\n  bottom: 68px;\n  z-index: 2147483640;\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 7px 12px;\n  border-radius: 999px;\n  background: linear-gradient(135deg, #0284c7, #1d4ed8);\n  color: #ffffff;\n  border: 1px solid rgba(125, 211, 252, 0.45);\n  box-shadow: 0 6px 18px rgba(2, 132, 199, 0.45);\n  font-size: 12.5px;\n  font-weight: 600;\n  cursor: pointer;\n  user-select: none;\n  -webkit-tap-highlight-color: transparent;\n}\n\n#sf-ext-below-stage.sf-mobile-fallback {\n  position: relative;\n  z-index: 3;\n  margin: calc(48px + 56.25vw + 8px) 8px 8px 8px;\n}\n';
 
   // src/page_bridge.ts
   function installMainWorldBridge() {
@@ -58,10 +59,11 @@
       return origFetch.call(this, input, init);
     };
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    function extractBalancedJson(html, marker) {
-      const idx = html.indexOf(marker);
-      if (idx === -1) return null;
-      const startBrace = html.indexOf("{", idx + marker.length);
+    function extractBalancedJson(html, varName) {
+      const re = new RegExp(`${varName}\\s*=\\s*\\{`, "g");
+      const m = re.exec(html);
+      if (!m) return null;
+      const startBrace = html.indexOf("{", m.index);
       if (startBrace === -1) return null;
       let depth = 0;
       let inStr = false;
@@ -88,6 +90,18 @@
         }
       }
       return null;
+    }
+    function extractHexEscapedJson(html, varName) {
+      const re = new RegExp(`${varName}\\s*=\\s*'(\\\\x7b[^']+)'`);
+      const m = re.exec(html);
+      if (!m) return null;
+      try {
+        const jsStr = m[1].replace(/\\x([0-9a-fA-F]{2})/g, "\\u00$1").replace(/\\'/g, "'");
+        const decoded = JSON.parse(`"${jsStr}"`);
+        return JSON.parse(decoded);
+      } catch {
+        return null;
+      }
     }
     function parseJson3Events(jsonObj) {
       const events = jsonObj?.events || [];
@@ -160,7 +174,61 @@
       }
       return null;
     }
+    async function tryInnerTubeIosPlayer(videoId) {
+      try {
+        const resp = await origFetch(`${location.origin}/youtubei/v1/player?prettyPrint=false`, {
+          method: "POST",
+          credentials: "omit",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            videoId,
+            context: {
+              client: {
+                clientName: "IOS",
+                clientVersion: "20.10.4",
+                hl: "en",
+                gl: "US"
+              }
+            }
+          })
+        });
+        if (!resp.ok) return null;
+        const pr = await resp.json();
+        if (pr?.videoDetails?.videoId !== videoId) return null;
+        const title = pr?.videoDetails?.title || document.title.replace(/\s*-\s*YouTube$/i, "").trim();
+        const author = pr?.videoDetails?.author || "";
+        const audioStreamUrl = pickAudioStreamUrl(pr);
+        const tracks = pr?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+        const chosen = pickBestTrack(tracks);
+        if (chosen?.baseUrl) {
+          const segs = await fetchJson3FromUrl(chosen.baseUrl);
+          if (segs.length > 0) {
+            return {
+              title,
+              author,
+              is_generated: chosen.kind === "asr",
+              raw_transcript: segs,
+              audio_stream_url: audioStreamUrl
+            };
+          }
+        }
+        return {
+          title,
+          author,
+          no_captions: true,
+          is_generated: false,
+          raw_transcript: [],
+          audio_stream_url: audioStreamUrl
+        };
+      } catch {
+        return null;
+      }
+    }
     async function extractForVideo(videoId) {
+      const iosRes = await tryInnerTubeIosPlayer(videoId);
+      if (iosRes && !iosRes.no_captions && iosRes.raw_transcript.length > 0) {
+        return iosRes;
+      }
       const win = window;
       let mp = document.getElementById("movie_player");
       let pr = null;
@@ -179,11 +247,11 @@
           credentials: "include"
         });
         watchHtml = await r.text();
-        pr = extractBalancedJson(watchHtml, "ytInitialPlayerResponse =");
+        pr = extractBalancedJson(watchHtml, "ytInitialPlayerResponse");
       }
-      const title = pr?.videoDetails?.title || document.title.replace(/\s*-\s*YouTube$/i, "").trim();
-      const author = pr?.videoDetails?.author || "";
-      const audioStreamUrl = pickAudioStreamUrl(pr);
+      const title = pr?.videoDetails?.title || iosRes?.title || document.title.replace(/\s*-\s*YouTube$/i, "").trim();
+      const author = pr?.videoDetails?.author || iosRes?.author || "";
+      const audioStreamUrl = pickAudioStreamUrl(pr) || iosRes?.audio_stream_url || null;
       const tracks = pr?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
       const chosen = pickBestTrack(tracks);
       if (chosen?.baseUrl) {
@@ -238,7 +306,7 @@
           });
           watchHtml = await r.text();
         }
-        const parsedData = extractBalancedJson(watchHtml, "ytInitialData =");
+        const parsedData = extractBalancedJson(watchHtml, "ytInitialData") || extractHexEscapedJson(watchHtml, "ytInitialData");
         params = findGetTranscriptParams(parsedData);
       }
       if (params && win.ytcfg && typeof win.ytcfg.get === "function") {
@@ -276,8 +344,9 @@
         audio_stream_url: audioStreamUrl
       };
     }
+    window.__SUBFLOW_EXTRACT_MEDIA__ = extractForVideo;
     window.addEventListener("message", async (ev) => {
-      if (ev.source !== window || !ev.data || ev.data.source !== "SUBFLOW_CONTENT_REQ") return;
+      if (!ev.data || ev.data.source !== "SUBFLOW_CONTENT_REQ") return;
       const { reqId, videoId } = ev.data;
       try {
         const payload = await extractForVideo(videoId);
@@ -1296,13 +1365,21 @@ ${body}`;
       while (node && node.firstChild) node.removeChild(node.firstChild);
     }
     function getWatchVideoId() {
-      if (!location.pathname.startsWith("/watch")) return null;
-      return new URLSearchParams(location.search).get("v");
+      if (location.pathname.startsWith("/watch")) {
+        return new URLSearchParams(location.search).get("v");
+      }
+      const shortsMatch = location.pathname.match(/^\/shorts\/([a-zA-Z0-9_-]{6,})/);
+      if (shortsMatch) return shortsMatch[1];
+      return null;
     }
     function getYtVideo() {
       return document.querySelector("#movie_player video.html5-main-video") || document.querySelector("video.html5-main-video") || document.querySelector("video");
     }
     function extractFromPageBridge(videoId) {
+      const directFn = window.__SUBFLOW_EXTRACT_MEDIA__;
+      if (typeof directFn === "function") {
+        return directFn(videoId);
+      }
       return new Promise((resolve, reject) => {
         const reqId = `sf_${Date.now()}_${Math.random().toString(36).slice(2)}`;
         const timer = window.setTimeout(() => {
@@ -1310,7 +1387,7 @@ ${body}`;
           reject(new Error("\u8BFB\u53D6\u9875\u9762\u5A92\u4F53\u4FE1\u606F\u8D85\u65F6\uFF0C\u8BF7\u5237\u65B0\u9875\u9762\u91CD\u8BD5"));
         }, 12e3);
         function onMsg(ev) {
-          if (ev.source !== window || !ev.data || ev.data.source !== "SUBFLOW_BRIDGE_RES") return;
+          if (!ev.data || ev.data.source !== "SUBFLOW_BRIDGE_RES") return;
           if (ev.data.reqId !== reqId) return;
           clearTimeout(timer);
           window.removeEventListener("message", onMsg);
@@ -1324,7 +1401,10 @@ ${body}`;
     function showToast(msg) {
       if (!ui.toast) {
         ui.toast = h("div", { className: "sf-toast" });
-        document.body.appendChild(ui.toast);
+      }
+      const host = document.body || document.documentElement;
+      if (host && ui.toast.parentElement !== host) {
+        host.appendChild(ui.toast);
       }
       ui.toast.textContent = msg;
       ui.toast.style.display = "block";
@@ -1692,10 +1772,44 @@ ${body}`;
           ])
         ]
       );
-      document.body.appendChild(ui.settingsBackdrop);
+      const host = document.body || document.documentElement;
+      if (host && !ui.settingsBackdrop.isConnected) {
+        host.appendChild(ui.settingsBackdrop);
+      }
+      if (!ui.fab) {
+        ui.fab = h(
+          "button",
+          {
+            id: "sf-ext-fab",
+            type: "button",
+            title: "SubFlow \u53CC\u8BED\u4F34\u5B66\u8BBE\u7F6E / \u5B9A\u4F4D\u5B57\u5E55\u53F0",
+            onClick: () => {
+              const vid = getWatchVideoId();
+              if (!vid) {
+                openSettingsModal();
+                showToast("\u{1F4A1} \u5DF2\u6253\u5F00\u914D\u7F6E\uFF0C\u70B9\u5F00\u4EFB\u610F YouTube \u89C6\u9891\u5373\u53EF\u6302\u8F7D\u53CC\u8BED\u5B57\u5E55");
+                return;
+              }
+              ensureMounted();
+              if (ui.belowStage && ui.belowStage.isConnected) {
+                ui.belowStage.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              }
+              openSettingsModal();
+            }
+          },
+          ["SubFlow \u2699\uFE0F"]
+        );
+      }
+      if (host && !ui.fab.isConnected) {
+        host.appendChild(ui.fab);
+      }
     }
     async function openSettingsModal() {
       buildUI();
+      const host = document.body || document.documentElement;
+      if (host && !ui.settingsBackdrop.isConnected) {
+        host.appendChild(ui.settingsBackdrop);
+      }
       const cfg = await getSettings();
       ui.cfgBase.value = cfg.llmBaseUrl;
       ui.cfgKey.value = cfg.llmApiKey;
@@ -1720,24 +1834,51 @@ ${body}`;
       showToast("\u2705 \u8BBE\u7F6E\u5DF2\u4FDD\u5B58\u5728\u672C\u5730\u6D4F\u89C8\u5668");
     }
     function ensureMounted() {
-      if (!getWatchVideoId()) return;
       buildUI();
+      const host = document.body || document.documentElement;
+      if (host) {
+        if (ui.settingsBackdrop && !ui.settingsBackdrop.isConnected) host.appendChild(ui.settingsBackdrop);
+        if (ui.fab && !ui.fab.isConnected) host.appendChild(ui.fab);
+      }
       const mobile = isMobilePage();
+      const onWatch = Boolean(getWatchVideoId());
+      if (ui.fab) {
+        ui.fab.style.display = mobile || !onWatch ? "inline-flex" : "none";
+      }
+      if (!onWatch) return;
       ui.belowStage.classList.toggle("sf-mobile", mobile);
       ui.sidebar.classList.toggle("sf-mobile", mobile);
-      const moviePlayer = document.getElementById("movie_player") || document.getElementById("player-container-id");
+      const moviePlayer = document.getElementById("movie_player") || document.getElementById("player-container-id") || document.getElementById("player");
       if (moviePlayer && ui.playerOverlay.parentElement !== moviePlayer) {
         moviePlayer.appendChild(ui.playerOverlay);
       }
       if (mobile) {
-        const mobileAnchor = document.querySelector("ytm-slim-video-metadata-section-renderer") || document.querySelector("ytm-single-column-watch-next-results-renderer") || document.querySelector("ytm-watch .watch-below-the-player");
-        if (mobileAnchor && mobileAnchor.parentElement) {
-          const parent = mobileAnchor.parentElement;
+        const beforeAnchor = document.querySelector("ytm-slim-video-metadata-section-renderer") || document.querySelector("ytm-watch ytm-companion-slot") || document.querySelector("ytm-watch ytm-item-section-renderer") || document.querySelector("ytm-single-column-watch-next-results-renderer") || document.querySelector("ytm-watch .watch-below-the-player") || document.querySelector("#watch-below-the-player, .watch-below-the-player") || document.querySelector(".related-chips-slot-wrapper");
+        const afterAnchor = document.querySelector("ytm-watch .player-size") || document.querySelector("ytm-watch .player-placeholder") || document.querySelector("#app .player-placeholder-wrapper");
+        if (beforeAnchor && beforeAnchor.parentElement) {
+          ui.belowStage.classList.remove("sf-mobile-fallback");
+          const parent = beforeAnchor.parentElement;
           if (ui.belowStage.parentElement !== parent) {
-            parent.insertBefore(ui.belowStage, mobileAnchor);
+            parent.insertBefore(ui.belowStage, beforeAnchor);
           }
           if (ui.sidebar.previousElementSibling !== ui.belowStage) {
             parent.insertBefore(ui.sidebar, ui.belowStage.nextSibling);
+          }
+        } else if (afterAnchor && afterAnchor.parentElement) {
+          ui.belowStage.classList.remove("sf-mobile-fallback");
+          const parent = afterAnchor.parentElement;
+          if (ui.belowStage.previousElementSibling !== afterAnchor) {
+            parent.insertBefore(ui.belowStage, afterAnchor.nextSibling);
+          }
+          if (ui.sidebar.previousElementSibling !== ui.belowStage) {
+            parent.insertBefore(ui.sidebar, ui.belowStage.nextSibling);
+          }
+        } else {
+          const appRoot = document.querySelector("ytm-watch") || document.getElementById("app") || document.body;
+          if (appRoot && !ui.belowStage.isConnected) {
+            ui.belowStage.classList.add("sf-mobile-fallback");
+            appRoot.appendChild(ui.belowStage);
+            appRoot.appendChild(ui.sidebar);
           }
         }
       } else {
@@ -1959,13 +2100,13 @@ ${body}`;
       return ans;
     }
     window.setInterval(() => {
+      ensureMounted();
       const vid = getWatchVideoId();
       if (vid && vid !== currentVideoId) {
         onVideoChanged(vid);
         return;
       }
       if (!vid) return;
-      ensureMounted();
       if (!videoData || !videoData.cues.length) return;
       const video = getYtVideo();
       if (!video) return;
@@ -2246,6 +2387,7 @@ ${body}`;
         vaultName: cfg.obsidianVault
       });
     }
+    ensureMounted();
     const initVid = getWatchVideoId();
     if (initVid) onVideoChanged(initVid);
   }

@@ -69,8 +69,12 @@ export function startSubFlowContentUI(): void {
   }
 
   function getWatchVideoId(): string | null {
-    if (!location.pathname.startsWith("/watch")) return null;
-    return new URLSearchParams(location.search).get("v");
+    if (location.pathname.startsWith("/watch")) {
+      return new URLSearchParams(location.search).get("v");
+    }
+    const shortsMatch = location.pathname.match(/^\/shorts\/([a-zA-Z0-9_-]{6,})/);
+    if (shortsMatch) return shortsMatch[1];
+    return null;
   }
 
   function getYtVideo(): HTMLVideoElement | null {
@@ -82,6 +86,12 @@ export function startSubFlowContentUI(): void {
   }
 
   function extractFromPageBridge(videoId: string): Promise<ExtractedPageMedia> {
+    const directFn = (window as unknown as { __SUBFLOW_EXTRACT_MEDIA__?: (v: string) => Promise<ExtractedPageMedia> })
+      .__SUBFLOW_EXTRACT_MEDIA__;
+    if (typeof directFn === "function") {
+      return directFn(videoId);
+    }
+
     return new Promise((resolve, reject) => {
       const reqId = `sf_${Date.now()}_${Math.random().toString(36).slice(2)}`;
       const timer = window.setTimeout(() => {
@@ -90,7 +100,7 @@ export function startSubFlowContentUI(): void {
       }, 12000);
 
       function onMsg(ev: MessageEvent) {
-        if (ev.source !== window || !ev.data || ev.data.source !== "SUBFLOW_BRIDGE_RES") return;
+        if (!ev.data || ev.data.source !== "SUBFLOW_BRIDGE_RES") return;
         if (ev.data.reqId !== reqId) return;
         clearTimeout(timer);
         window.removeEventListener("message", onMsg);
@@ -106,7 +116,10 @@ export function startSubFlowContentUI(): void {
   function showToast(msg: string) {
     if (!ui.toast) {
       ui.toast = h("div", { className: "sf-toast" });
-      document.body.appendChild(ui.toast);
+    }
+    const host = document.body || document.documentElement;
+    if (host && ui.toast.parentElement !== host) {
+      host.appendChild(ui.toast);
     }
     ui.toast.textContent = msg;
     ui.toast.style.display = "block";
@@ -507,11 +520,46 @@ export function startSubFlowContentUI(): void {
         ]),
       ]
     );
-    document.body.appendChild(ui.settingsBackdrop);
+    const host = document.body || document.documentElement;
+    if (host && !ui.settingsBackdrop.isConnected) {
+      host.appendChild(ui.settingsBackdrop);
+    }
+
+    if (!ui.fab) {
+      ui.fab = h(
+        "button",
+        {
+          id: "sf-ext-fab",
+          type: "button",
+          title: "SubFlow 双语伴学设置 / 定位字幕台",
+          onClick: () => {
+            const vid = getWatchVideoId();
+            if (!vid) {
+              openSettingsModal();
+              showToast("💡 已打开配置，点开任意 YouTube 视频即可挂载双语字幕");
+              return;
+            }
+            ensureMounted();
+            if (ui.belowStage && ui.belowStage.isConnected) {
+              ui.belowStage.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
+            openSettingsModal();
+          },
+        },
+        ["SubFlow ⚙️"]
+      );
+    }
+    if (host && !ui.fab.isConnected) {
+      host.appendChild(ui.fab);
+    }
   }
 
   async function openSettingsModal() {
     buildUI();
+    const host = document.body || document.documentElement;
+    if (host && !ui.settingsBackdrop.isConnected) {
+      host.appendChild(ui.settingsBackdrop);
+    }
     const cfg = await getSettings();
     ui.cfgBase.value = cfg.llmBaseUrl;
     ui.cfgKey.value = cfg.llmApiKey;
@@ -538,31 +586,74 @@ export function startSubFlowContentUI(): void {
   }
 
   function ensureMounted() {
-    if (!getWatchVideoId()) return;
     buildUI();
+    const host = document.body || document.documentElement;
+    if (host) {
+      if (ui.settingsBackdrop && !ui.settingsBackdrop.isConnected) host.appendChild(ui.settingsBackdrop);
+      if (ui.fab && !ui.fab.isConnected) host.appendChild(ui.fab);
+    }
 
+    // On mobile, always show the floating SubFlow ⚙️ pill; on desktop watch page, hide FAB once stage is visible
     const mobile = isMobilePage();
+    const onWatch = Boolean(getWatchVideoId());
+    if (ui.fab) {
+      ui.fab.style.display = mobile || !onWatch ? "inline-flex" : "none";
+    }
+
+    if (!onWatch) return;
+
     ui.belowStage.classList.toggle("sf-mobile", mobile);
     ui.sidebar.classList.toggle("sf-mobile", mobile);
 
-    const moviePlayer = document.getElementById("movie_player") || document.getElementById("player-container-id");
+    const moviePlayer =
+      document.getElementById("movie_player") ||
+      document.getElementById("player-container-id") ||
+      document.getElementById("player");
     if (moviePlayer && ui.playerOverlay.parentElement !== moviePlayer) {
       moviePlayer.appendChild(ui.playerOverlay);
     }
 
     if (mobile) {
-      // Mobile m.youtube.com layout: mount belowStage + collapsible sidebar directly beneath mobile player!
-      const mobileAnchor =
+      // Multi-tier Mobile m.youtube.com mounting (covers Polymer, C3/Wiz, and fallback layouts!)
+      const beforeAnchor =
         document.querySelector("ytm-slim-video-metadata-section-renderer") ||
+        document.querySelector("ytm-watch ytm-companion-slot") ||
+        document.querySelector("ytm-watch ytm-item-section-renderer") ||
         document.querySelector("ytm-single-column-watch-next-results-renderer") ||
-        document.querySelector("ytm-watch .watch-below-the-player");
-      if (mobileAnchor && mobileAnchor.parentElement) {
-        const parent = mobileAnchor.parentElement;
+        document.querySelector("ytm-watch .watch-below-the-player") ||
+        document.querySelector("#watch-below-the-player, .watch-below-the-player") ||
+        document.querySelector(".related-chips-slot-wrapper");
+
+      const afterAnchor =
+        document.querySelector("ytm-watch .player-size") ||
+        document.querySelector("ytm-watch .player-placeholder") ||
+        document.querySelector("#app .player-placeholder-wrapper");
+
+      if (beforeAnchor && beforeAnchor.parentElement) {
+        ui.belowStage.classList.remove("sf-mobile-fallback");
+        const parent = beforeAnchor.parentElement;
         if (ui.belowStage.parentElement !== parent) {
-          parent.insertBefore(ui.belowStage, mobileAnchor);
+          parent.insertBefore(ui.belowStage, beforeAnchor);
         }
         if (ui.sidebar.previousElementSibling !== ui.belowStage) {
           parent.insertBefore(ui.sidebar, ui.belowStage.nextSibling);
+        }
+      } else if (afterAnchor && afterAnchor.parentElement) {
+        ui.belowStage.classList.remove("sf-mobile-fallback");
+        const parent = afterAnchor.parentElement;
+        if (ui.belowStage.previousElementSibling !== afterAnchor) {
+          parent.insertBefore(ui.belowStage, afterAnchor.nextSibling);
+        }
+        if (ui.sidebar.previousElementSibling !== ui.belowStage) {
+          parent.insertBefore(ui.sidebar, ui.belowStage.nextSibling);
+        }
+      } else {
+        // Ultimate fallback before YouTube mobile finishes hydrating its feed
+        const appRoot = document.querySelector("ytm-watch") || document.getElementById("app") || document.body;
+        if (appRoot && !ui.belowStage.isConnected) {
+          ui.belowStage.classList.add("sf-mobile-fallback");
+          appRoot.appendChild(ui.belowStage);
+          appRoot.appendChild(ui.sidebar);
         }
       }
     } else {
@@ -810,13 +901,13 @@ export function startSubFlowContentUI(): void {
   }
 
   window.setInterval(() => {
+    ensureMounted();
     const vid = getWatchVideoId();
     if (vid && vid !== currentVideoId) {
       onVideoChanged(vid);
       return;
     }
     if (!vid) return;
-    ensureMounted();
 
     if (!videoData || !videoData.cues.length) return;
     const video = getYtVideo();
@@ -1131,6 +1222,7 @@ export function startSubFlowContentUI(): void {
     });
   }
 
+  ensureMounted();
   const initVid = getWatchVideoId();
   if (initVid) onVideoChanged(initVid);
 }

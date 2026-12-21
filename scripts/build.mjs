@@ -48,7 +48,7 @@ for (const sz of [16, 48, 128]) {
 const manifest = {
   manifest_version: 3,
   name: "SubFlow · Serverless AI Bilingual Video Companion",
-  version: "0.2.0",
+  version: "0.2.2",
   description:
     "Zero-backend AI bilingual subtitles, speech recognition for captionless videos, chapters, AI tutor & Obsidian export for Desktop and Mobile YouTube.",
   icons: {
@@ -90,20 +90,21 @@ writeFileSync(resolve(EXT_DIR, "manifest.json"), JSON.stringify(manifest, null, 
 const userscriptBanner = `// ==UserScript==
 // @name         SubFlow · AI 双语视频伴学插件 (Desktop & Mobile Safari)
 // @namespace    https://github.com/jie7397/subflow-
-// @version      0.2.0
+// @version      0.2.2
 // @description  零后端服务器！在电脑与手机 YouTube (m.youtube.com) 原生挂载大模型精校双语字幕、无字幕语音识别、章节导览、随堂 AI 助教与一键导入 Obsidian。
 // @author       jie7397
 // @homepageURL  https://github.com/jie7397/subflow-
 // @downloadURL  https://raw.githubusercontent.com/jie7397/subflow-/main/dist/subflow.user.js
 // @updateURL    https://raw.githubusercontent.com/jie7397/subflow-/main/dist/subflow.user.js
-// @match        https://www.youtube.com/*
-// @match        https://m.youtube.com/*
+// @match        *://www.youtube.com/*
+// @match        *://m.youtube.com/*
+// @match        *://youtube.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM.xmlHttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @connect      *
-// @run-at       document-start
+// @run-at       document-end
 // ==/UserScript==
 `;
 

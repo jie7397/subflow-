@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SubFlow · Serverless AI Bilingual Video Companion",
-  "version": "0.2.0",
+  "version": "0.2.2",
   "description": "Zero-backend AI bilingual subtitles, speech recognition for captionless videos, chapters, AI tutor & Obsidian export for Desktop and Mobile YouTube.",
   "icons": {
     "16": "icons/icon16.png",

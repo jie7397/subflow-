@@ -52,10 +52,11 @@ export function installMainWorldBridge(): void {
 
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  function extractBalancedJson(html: string, marker: string): Record<string, any> | null {
-    const idx = html.indexOf(marker);
-    if (idx === -1) return null;
-    const startBrace = html.indexOf("{", idx + marker.length);
+  function extractBalancedJson(html: string, varName: string): Record<string, any> | null {
+    const re = new RegExp(`${varName}\\s*=\\s*\\{`, "g");
+    const m = re.exec(html);
+    if (!m) return null;
+    const startBrace = html.indexOf("{", m.index);
     if (startBrace === -1) return null;
     let depth = 0;
     let inStr = false;
@@ -82,6 +83,19 @@ export function installMainWorldBridge(): void {
       }
     }
     return null;
+  }
+
+  function extractHexEscapedJson(html: string, varName: string): Record<string, any> | null {
+    const re = new RegExp(`${varName}\\s*=\\s*'(\\\\x7b[^']+)'`);
+    const m = re.exec(html);
+    if (!m) return null;
+    try {
+      const jsStr = m[1].replace(/\\x([0-9a-fA-F]{2})/g, "\\u00$1").replace(/\\'/g, "'");
+      const decoded = JSON.parse(`"${jsStr}"`);
+      return JSON.parse(decoded);
+    } catch {
+      return null;
+    }
   }
 
   function parseJson3Events(jsonObj: Record<string, any>) {
@@ -175,7 +189,65 @@ export function installMainWorldBridge(): void {
     return null;
   }
 
+  async function tryInnerTubeIosPlayer(videoId: string) {
+    try {
+      const resp = await origFetch(`${location.origin}/youtubei/v1/player?prettyPrint=false`, {
+        method: "POST",
+        credentials: "omit",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          videoId,
+          context: {
+            client: {
+              clientName: "IOS",
+              clientVersion: "20.10.4",
+              hl: "en",
+              gl: "US",
+            },
+          },
+        }),
+      });
+      if (!resp.ok) return null;
+      const pr = await resp.json();
+      if (pr?.videoDetails?.videoId !== videoId) return null;
+      const title =
+        pr?.videoDetails?.title || document.title.replace(/\s*-\s*YouTube$/i, "").trim();
+      const author = pr?.videoDetails?.author || "";
+      const audioStreamUrl = pickAudioStreamUrl(pr);
+      const tracks = pr?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+      const chosen = pickBestTrack(tracks);
+      if (chosen?.baseUrl) {
+        const segs = await fetchJson3FromUrl(chosen.baseUrl);
+        if (segs.length > 0) {
+          return {
+            title,
+            author,
+            is_generated: chosen.kind === "asr",
+            raw_transcript: segs,
+            audio_stream_url: audioStreamUrl,
+          };
+        }
+      }
+      return {
+        title,
+        author,
+        no_captions: true,
+        is_generated: false,
+        raw_transcript: [] as Array<{ text: string; start: number; duration: number }>,
+        audio_stream_url: audioStreamUrl,
+      };
+    } catch {
+      return null;
+    }
+  }
+
   async function extractForVideo(videoId: string) {
+    // Tier 0: Fast same-origin InnerTube IOS player call (works in isolated Safari Stay & Desktop without pot!)
+    const iosRes = await tryInnerTubeIosPlayer(videoId);
+    if (iosRes && !iosRes.no_captions && iosRes.raw_transcript.length > 0) {
+      return iosRes;
+    }
+
     const win = window as Record<string, any>;
     let mp: any = document.getElementById("movie_player");
     let pr: Record<string, any> | null = null;
@@ -198,13 +270,15 @@ export function installMainWorldBridge(): void {
         credentials: "include",
       });
       watchHtml = await r.text();
-      pr = extractBalancedJson(watchHtml, "ytInitialPlayerResponse =");
+      pr = extractBalancedJson(watchHtml, "ytInitialPlayerResponse");
     }
 
     const title =
-      pr?.videoDetails?.title || document.title.replace(/\s*-\s*YouTube$/i, "").trim();
-    const author = pr?.videoDetails?.author || "";
-    const audioStreamUrl = pickAudioStreamUrl(pr);
+      pr?.videoDetails?.title ||
+      iosRes?.title ||
+      document.title.replace(/\s*-\s*YouTube$/i, "").trim();
+    const author = pr?.videoDetails?.author || iosRes?.author || "";
+    const audioStreamUrl = pickAudioStreamUrl(pr) || iosRes?.audio_stream_url || null;
     const tracks = pr?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
     const chosen = pickBestTrack(tracks);
 
@@ -264,7 +338,9 @@ export function installMainWorldBridge(): void {
         });
         watchHtml = await r.text();
       }
-      const parsedData = extractBalancedJson(watchHtml, "ytInitialData =");
+      const parsedData =
+        extractBalancedJson(watchHtml, "ytInitialData") ||
+        extractHexEscapedJson(watchHtml, "ytInitialData");
       params = findGetTranscriptParams(parsedData);
     }
 
@@ -307,8 +383,10 @@ export function installMainWorldBridge(): void {
     };
   }
 
+  (window as Record<string, any>).__SUBFLOW_EXTRACT_MEDIA__ = extractForVideo;
+
   window.addEventListener("message", async (ev) => {
-    if (ev.source !== window || !ev.data || ev.data.source !== "SUBFLOW_CONTENT_REQ") return;
+    if (!ev.data || ev.data.source !== "SUBFLOW_CONTENT_REQ") return;
     const { reqId, videoId } = ev.data;
     try {
       const payload = await extractForVideo(videoId);
