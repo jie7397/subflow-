@@ -33,6 +33,7 @@ const PRESETS: Record<string, { llmBase: string; llmModel: string; asrBase?: str
   el("asr-base").value = cfg.asrBaseUrl;
   el("asr-key").value = cfg.asrApiKey;
   el("asr-model").value = cfg.asrModel;
+  el("folder").value = cfg.obsidianFolder;
   el("vault").value = cfg.obsidianVault;
 })();
 
@@ -55,6 +56,7 @@ document.getElementById("save-btn")?.addEventListener("click", async () => {
     asrBaseUrl: el("asr-base").value,
     asrApiKey: el("asr-key").value,
     asrModel: el("asr-model").value,
+    obsidianFolder: el("folder").value,
     obsidianVault: el("vault").value,
   });
   const st = document.getElementById("status");

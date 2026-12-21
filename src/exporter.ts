@@ -106,23 +106,58 @@ export function downloadMarkdownNote(params: {
   return filename;
 }
 
-export function openInObsidianApp(params: {
+export async function openInObsidianApp(params: {
   videoData: CachedVideoData;
   starredIds: Set<number>;
   notes: string;
   qaHistory: QARecord[];
   vaultName?: string;
-}): void {
+  folderPath?: string;
+}): Promise<void> {
   const { noteTitle, content } = buildMarkdownContent(params);
-  const queryParts = [
-    `name=${encodeURIComponent(noteTitle)}`,
-    `content=${encodeURIComponent(content)}`,
-  ];
-  if (params.vaultName && params.vaultName.trim()) {
-    queryParts.unshift(`vault=${encodeURIComponent(params.vaultName.trim())}`);
+
+  // Smartly separate top-level Vault name vs vault-relative subfolder path
+  let vault = (params.vaultName || "").trim().replace(/^\/+|\/+$/g, "");
+  let folder = (params.folderPath || "").trim().replace(/^\/+|\/+$/g, "");
+
+  if (vault.includes("/")) {
+    const [firstSeg, ...restSegs] = vault.split("/").filter(Boolean);
+    vault = firstSeg || "";
+    const extraFolder = restSegs.join("/");
+    folder = [extraFolder, folder].filter(Boolean).join("/");
   }
+
+  const filePath = folder ? `${folder}/${noteTitle}` : noteTitle;
+  const queryParts: string[] = [];
+  if (vault) {
+    queryParts.push(`vault=${encodeURIComponent(vault)}`);
+  }
+  queryParts.push(`file=${encodeURIComponent(filePath)}`);
+
+  // Copy full Markdown via Clipboard + `clipboard=true` so browser URL length limits (~2KB) never truncate long notes!
+  let copiedToClipboard = false;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      await navigator.clipboard.writeText(content);
+      copiedToClipboard = true;
+    }
+  } catch {
+    copiedToClipboard = false;
+  }
+
+  if (copiedToClipboard) {
+    queryParts.push("clipboard=true");
+  } else {
+    queryParts.push(`content=${encodeURIComponent(content)}`);
+  }
+
   const uri = `obsidian://new?${queryParts.join("&")}`;
-  window.open(uri, "_self");
+  const a = document.createElement("a");
+  a.href = uri;
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
 export function downloadBilingualSrt(videoData: CachedVideoData, mode: "both" | "zh" = "both"): void {

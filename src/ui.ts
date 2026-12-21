@@ -393,8 +393,9 @@ export function startSubFlowContentUI(): void {
     ui.cfgModel = h("input", { className: "sf-input", type: "text", placeholder: "gpt-4o-mini / deepseek-chat" });
     ui.cfgAsrBase = h("input", { className: "sf-input", type: "text", placeholder: "https://api.groq.com/openai/v1" });
     ui.cfgAsrKey = h("input", { className: "sf-input", type: "password", placeholder: "gsk_... (可选，无原生字幕语音识别使用)" });
-    ui.cfgAsrModel = h("input", { className: "sf-input", type: "text", placeholder: "whisper-large-v3-turbo" });
-    ui.cfgVault = h("input", { className: "sf-input", type: "text", placeholder: "可选：指定 Obsidian 仓库名 (如 StudyNotes)" });
+    ui.cfgAsrModel = h("input", { className: "sf-input", type: "text", placeholder: "FunAudioLLM/SenseVoiceSmall" });
+    ui.cfgFolder = h("input", { className: "sf-input", type: "text", placeholder: "可选：库内子文件夹路径 (如 课程笔记/CS336)" });
+    ui.cfgVault = h("input", { className: "sf-input", type: "text", placeholder: "建议留空（自动写入当前打开的库）" });
 
     const applyProviderPreset = (preset: {
       llmBase: string;
@@ -497,8 +498,15 @@ export function startSubFlowContentUI(): void {
             h("label", { text: "Whisper API Key (留空则默认复用上方大模型 Key)" }),
             ui.cfgAsrKey,
           ]),
-          h("div", { className: "sf-field" }, [h("label", { text: "Whisper 模型名称" }), ui.cfgAsrModel]),
-          h("div", { className: "sf-field" }, [h("label", { text: "Obsidian 仓库名称 (可选)" }), ui.cfgVault]),
+          h("div", { className: "sf-field" }, [h("label", { text: "语音识别模型名称" }), ui.cfgAsrModel]),
+          h("div", { className: "sf-field" }, [
+            h("label", { text: "Obsidian 保存子文件夹 (可选，自动归档到该目录)" }),
+            ui.cfgFolder,
+          ]),
+          h("div", { className: "sf-field" }, [
+            h("label", { text: "Obsidian 顶层仓库名 Vault (单库用户请留空！不要填子文件夹名)" }),
+            ui.cfgVault,
+          ]),
           h("div", { style: { display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "6px" } }, [
             h(
               "button",
@@ -534,6 +542,7 @@ export function startSubFlowContentUI(): void {
     ui.cfgAsrBase.value = cfg.asrBaseUrl;
     ui.cfgAsrKey.value = cfg.asrApiKey;
     ui.cfgAsrModel.value = cfg.asrModel;
+    ui.cfgFolder.value = cfg.obsidianFolder;
     ui.cfgVault.value = cfg.obsidianVault;
     ui.settingsBackdrop.classList.add("sf-open");
   }
@@ -546,6 +555,7 @@ export function startSubFlowContentUI(): void {
       asrBaseUrl: ui.cfgAsrBase.value,
       asrApiKey: ui.cfgAsrKey.value,
       asrModel: ui.cfgAsrModel.value,
+      obsidianFolder: ui.cfgFolder.value,
       obsidianVault: ui.cfgVault.value,
     });
     ui.settingsBackdrop.classList.remove("sf-open");
@@ -1120,13 +1130,15 @@ export function startSubFlowContentUI(): void {
   async function handleObsidianExport() {
     if (!videoData) return;
     const cfg = await getSettings();
-    openInObsidianApp({
+    await openInObsidianApp({
       videoData,
       starredIds,
       notes: ui.notesArea?.value || "",
       qaHistory,
       vaultName: cfg.obsidianVault,
+      folderPath: cfg.obsidianFolder,
     });
+    showToast("📓 已通过剪贴板完整导入 Obsidian！");
   }
 
   const initVid = getWatchVideoId();

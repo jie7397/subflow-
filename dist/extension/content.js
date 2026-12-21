@@ -9,7 +9,8 @@
     asrBaseUrl: "https://api.siliconflow.cn/v1",
     asrApiKey: "",
     asrModel: "FunAudioLLM/SenseVoiceSmall",
-    obsidianVault: ""
+    obsidianVault: "",
+    obsidianFolder: ""
   };
 
   // src/storage.ts
@@ -841,17 +842,43 @@ ${ctxText}
     triggerBlobDownload(filename, content, "text/markdown;charset=utf-8");
     return filename;
   }
-  function openInObsidianApp(params) {
+  async function openInObsidianApp(params) {
     const { noteTitle, content } = buildMarkdownContent(params);
-    const queryParts = [
-      `name=${encodeURIComponent(noteTitle)}`,
-      `content=${encodeURIComponent(content)}`
-    ];
-    if (params.vaultName && params.vaultName.trim()) {
-      queryParts.unshift(`vault=${encodeURIComponent(params.vaultName.trim())}`);
+    let vault = (params.vaultName || "").trim().replace(/^\/+|\/+$/g, "");
+    let folder = (params.folderPath || "").trim().replace(/^\/+|\/+$/g, "");
+    if (vault.includes("/")) {
+      const [firstSeg, ...restSegs] = vault.split("/").filter(Boolean);
+      vault = firstSeg || "";
+      const extraFolder = restSegs.join("/");
+      folder = [extraFolder, folder].filter(Boolean).join("/");
+    }
+    const filePath = folder ? `${folder}/${noteTitle}` : noteTitle;
+    const queryParts = [];
+    if (vault) {
+      queryParts.push(`vault=${encodeURIComponent(vault)}`);
+    }
+    queryParts.push(`file=${encodeURIComponent(filePath)}`);
+    let copiedToClipboard = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(content);
+        copiedToClipboard = true;
+      }
+    } catch {
+      copiedToClipboard = false;
+    }
+    if (copiedToClipboard) {
+      queryParts.push("clipboard=true");
+    } else {
+      queryParts.push(`content=${encodeURIComponent(content)}`);
     }
     const uri = `obsidian://new?${queryParts.join("&")}`;
-    window.open(uri, "_self");
+    const a = document.createElement("a");
+    a.href = uri;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   }
   function downloadBilingualSrt(videoData, mode = "both") {
     const blocks = videoData.cues.map((c, idx) => {
@@ -1211,8 +1238,9 @@ ${body}`;
       ui.cfgModel = h("input", { className: "sf-input", type: "text", placeholder: "gpt-4o-mini / deepseek-chat" });
       ui.cfgAsrBase = h("input", { className: "sf-input", type: "text", placeholder: "https://api.groq.com/openai/v1" });
       ui.cfgAsrKey = h("input", { className: "sf-input", type: "password", placeholder: "gsk_... (\u53EF\u9009\uFF0C\u65E0\u539F\u751F\u5B57\u5E55\u8BED\u97F3\u8BC6\u522B\u4F7F\u7528)" });
-      ui.cfgAsrModel = h("input", { className: "sf-input", type: "text", placeholder: "whisper-large-v3-turbo" });
-      ui.cfgVault = h("input", { className: "sf-input", type: "text", placeholder: "\u53EF\u9009\uFF1A\u6307\u5B9A Obsidian \u4ED3\u5E93\u540D (\u5982 StudyNotes)" });
+      ui.cfgAsrModel = h("input", { className: "sf-input", type: "text", placeholder: "FunAudioLLM/SenseVoiceSmall" });
+      ui.cfgFolder = h("input", { className: "sf-input", type: "text", placeholder: "\u53EF\u9009\uFF1A\u5E93\u5185\u5B50\u6587\u4EF6\u5939\u8DEF\u5F84 (\u5982 \u8BFE\u7A0B\u7B14\u8BB0/CS336)" });
+      ui.cfgVault = h("input", { className: "sf-input", type: "text", placeholder: "\u5EFA\u8BAE\u7559\u7A7A\uFF08\u81EA\u52A8\u5199\u5165\u5F53\u524D\u6253\u5F00\u7684\u5E93\uFF09" });
       const applyProviderPreset = (preset) => {
         ui.cfgBase.value = preset.llmBase;
         ui.cfgModel.value = preset.llmModel;
@@ -1303,8 +1331,15 @@ ${body}`;
               h("label", { text: "Whisper API Key (\u7559\u7A7A\u5219\u9ED8\u8BA4\u590D\u7528\u4E0A\u65B9\u5927\u6A21\u578B Key)" }),
               ui.cfgAsrKey
             ]),
-            h("div", { className: "sf-field" }, [h("label", { text: "Whisper \u6A21\u578B\u540D\u79F0" }), ui.cfgAsrModel]),
-            h("div", { className: "sf-field" }, [h("label", { text: "Obsidian \u4ED3\u5E93\u540D\u79F0 (\u53EF\u9009)" }), ui.cfgVault]),
+            h("div", { className: "sf-field" }, [h("label", { text: "\u8BED\u97F3\u8BC6\u522B\u6A21\u578B\u540D\u79F0" }), ui.cfgAsrModel]),
+            h("div", { className: "sf-field" }, [
+              h("label", { text: "Obsidian \u4FDD\u5B58\u5B50\u6587\u4EF6\u5939 (\u53EF\u9009\uFF0C\u81EA\u52A8\u5F52\u6863\u5230\u8BE5\u76EE\u5F55)" }),
+              ui.cfgFolder
+            ]),
+            h("div", { className: "sf-field" }, [
+              h("label", { text: "Obsidian \u9876\u5C42\u4ED3\u5E93\u540D Vault (\u5355\u5E93\u7528\u6237\u8BF7\u7559\u7A7A\uFF01\u4E0D\u8981\u586B\u5B50\u6587\u4EF6\u5939\u540D)" }),
+              ui.cfgVault
+            ]),
             h("div", { style: { display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "6px" } }, [
               h(
                 "button",
@@ -1339,6 +1374,7 @@ ${body}`;
       ui.cfgAsrBase.value = cfg.asrBaseUrl;
       ui.cfgAsrKey.value = cfg.asrApiKey;
       ui.cfgAsrModel.value = cfg.asrModel;
+      ui.cfgFolder.value = cfg.obsidianFolder;
       ui.cfgVault.value = cfg.obsidianVault;
       ui.settingsBackdrop.classList.add("sf-open");
     }
@@ -1350,6 +1386,7 @@ ${body}`;
         asrBaseUrl: ui.cfgAsrBase.value,
         asrApiKey: ui.cfgAsrKey.value,
         asrModel: ui.cfgAsrModel.value,
+        obsidianFolder: ui.cfgFolder.value,
         obsidianVault: ui.cfgVault.value
       });
       ui.settingsBackdrop.classList.remove("sf-open");
@@ -1862,13 +1899,15 @@ ${body}`;
     async function handleObsidianExport() {
       if (!videoData) return;
       const cfg = await getSettings();
-      openInObsidianApp({
+      await openInObsidianApp({
         videoData,
         starredIds,
         notes: ui.notesArea?.value || "",
         qaHistory,
-        vaultName: cfg.obsidianVault
+        vaultName: cfg.obsidianVault,
+        folderPath: cfg.obsidianFolder
       });
+      showToast("\u{1F4D3} \u5DF2\u901A\u8FC7\u526A\u8D34\u677F\u5B8C\u6574\u5BFC\u5165 Obsidian\uFF01");
     }
     const initVid = getWatchVideoId();
     if (initVid) onVideoChanged(initVid);

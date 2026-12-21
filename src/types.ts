@@ -7,6 +7,7 @@ export interface SubFlowSettings {
   asrApiKey: string;
   asrModel: string;
   obsidianVault: string;
+  obsidianFolder: string;
 }
 
 export const DEFAULT_SETTINGS: SubFlowSettings = {
@@ -18,6 +19,7 @@ export const DEFAULT_SETTINGS: SubFlowSettings = {
   asrApiKey: "",
   asrModel: "FunAudioLLM/SenseVoiceSmall",
   obsidianVault: "",
+  obsidianFolder: "",
 };
 
 export interface RawSegment {

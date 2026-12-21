@@ -9,7 +9,8 @@
     asrBaseUrl: "https://api.siliconflow.cn/v1",
     asrApiKey: "",
     asrModel: "FunAudioLLM/SenseVoiceSmall",
-    obsidianVault: ""
+    obsidianVault: "",
+    obsidianFolder: ""
   };
 
   // src/storage.ts
@@ -85,6 +86,7 @@
     el("asr-base").value = cfg.asrBaseUrl;
     el("asr-key").value = cfg.asrApiKey;
     el("asr-model").value = cfg.asrModel;
+    el("folder").value = cfg.obsidianFolder;
     el("vault").value = cfg.obsidianVault;
   })();
   document.querySelectorAll("[data-preset]").forEach((btn) => {
@@ -105,6 +107,7 @@
       asrBaseUrl: el("asr-base").value,
       asrApiKey: el("asr-key").value,
       asrModel: el("asr-model").value,
+      obsidianFolder: el("folder").value,
       obsidianVault: el("vault").value
     });
     const st = document.getElementById("status");

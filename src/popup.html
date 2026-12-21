@@ -66,8 +66,12 @@
     <input id="asr-model" type="text" placeholder="FunAudioLLM/SenseVoiceSmall" />
   </div>
   <div class="field">
-    <label>Obsidian 仓库名 (可选)</label>
-    <input id="vault" type="text" placeholder="如 StudyNotes" />
+    <label>Obsidian 保存子文件夹 (可选，自动归档目录)</label>
+    <input id="folder" type="text" placeholder="如 课程笔记/CS336" />
+  </div>
+  <div class="field">
+    <label>Obsidian 顶层仓库名 Vault (建议留空，自动用当前库)</label>
+    <input id="vault" type="text" placeholder="留空即可（勿填子目录名）" />
   </div>
   <button id="save-btn">保存配置</button>
   <div id="status"></div>
