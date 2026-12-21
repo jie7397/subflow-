@@ -31,43 +31,26 @@ export function sanitizeNoteTitle(rawTitle: string, fallbackId = "note"): string
   );
 }
 
+export type TranscriptExportLang = "both" | "zh" | "en";
+
 export function buildMarkdownContent(params: {
   videoData: CachedVideoData;
   starredIds: Set<number>;
   notes: string;
   qaHistory: QARecord[];
   customTitle?: string;
+  langMode?: TranscriptExportLang;
 }): { filename: string; noteTitle: string; content: string } {
   const { videoData, starredIds, notes, qaHistory } = params;
+  const langMode: TranscriptExportLang = params.langMode || "both";
   const ytUrl = `https://www.youtube.com/watch?v=${videoData.video_id}`;
   const lines: string[] = [
-    `# ${videoData.title}`,
+    `# ${params.customTitle?.trim() || videoData.title}`,
     "",
-    `- **视频链接**：[${ytUrl}](${ytUrl})`,
+    `- **视频链接**：${ytUrl}`,
+    `- **导出日期**：${new Date().toISOString().slice(0, 16).replace("T", " ")}`,
+    "",
   ];
-  if (videoData.domain) lines.push(`- **主题领域**：${videoData.domain}`);
-  lines.push(`- **整理日期**：${new Date().toISOString().slice(0, 16).replace("T", " ")}`, "");
-
-  if (videoData.chapters.length > 0) {
-    lines.push("## 章节导览", "");
-    for (const ch of videoData.chapters) {
-      const ts = formatTimestamp(ch.start);
-      lines.push(`- **[${ts}](${ytUrl}&t=${ch.start}s) ${ch.title}** — ${ch.summary}`);
-    }
-    lines.push("");
-  }
-
-  const starred = videoData.cues.filter((c) => starredIds.has(c.id));
-  if (starred.length > 0) {
-    lines.push("## 重点原句摘录", "");
-    for (const c of starred) {
-      const sec = Math.floor(c.start);
-      const ts = formatTimestamp(sec);
-      lines.push(`> **[${ts}](${ytUrl}&t=${sec}s)** ${c.zh || ""}`);
-      if (c.en && c.en !== c.zh) lines.push(`> *${c.en}*`);
-      lines.push("");
-    }
-  }
 
   if (notes.trim()) {
     lines.push("## 随堂笔记", "", notes.trim(), "");
@@ -77,6 +60,27 @@ export function buildMarkdownContent(params: {
     lines.push("## 随堂问答记录", "");
     for (const qa of qaHistory) {
       lines.push(`### Q (${qa.timestamp}): ${qa.question}`, "", qa.answer, "");
+    }
+  }
+
+  lines.push("## 完整字幕", "");
+  for (const c of videoData.cues) {
+    const sec = Math.max(0, Math.floor(c.start));
+    const ts = formatTimestamp(sec);
+    const starMark = starredIds.has(c.id) ? " ⭐" : "";
+    const zh = (c.zh || "").trim();
+    const en = (c.en || "").trim();
+
+    if (langMode === "zh") {
+      lines.push(`**[${ts}](${ytUrl}&t=${sec}s)**${starMark} ${zh || en}`, "");
+    } else if (langMode === "en") {
+      lines.push(`**[${ts}](${ytUrl}&t=${sec}s)**${starMark} ${en || zh}`, "");
+    } else {
+      if (zh && en && zh !== en) {
+        lines.push(`**[${ts}](${ytUrl}&t=${sec}s)**${starMark} ${zh}  `, en, "");
+      } else {
+        lines.push(`**[${ts}](${ytUrl}&t=${sec}s)**${starMark} ${zh || en}`, "");
+      }
     }
   }
 
@@ -106,6 +110,7 @@ export function downloadMarkdownNote(params: {
   starredIds: Set<number>;
   notes: string;
   qaHistory: QARecord[];
+  langMode?: TranscriptExportLang;
 }): string {
   const { filename, content } = buildMarkdownContent(params);
   triggerBlobDownload(filename, content, "text/markdown;charset=utf-8");
@@ -120,6 +125,7 @@ export async function openInObsidianApp(params: {
   vaultName?: string;
   folderPath?: string;
   customTitle?: string;
+  langMode?: TranscriptExportLang;
 }): Promise<void> {
   const { noteTitle, content } = buildMarkdownContent(params);
 

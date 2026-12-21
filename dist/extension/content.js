@@ -786,33 +786,15 @@ ${ctxText}
   }
   function buildMarkdownContent(params) {
     const { videoData, starredIds, notes, qaHistory } = params;
+    const langMode = params.langMode || "both";
     const ytUrl = `https://www.youtube.com/watch?v=${videoData.video_id}`;
     const lines = [
-      `# ${videoData.title}`,
+      `# ${params.customTitle?.trim() || videoData.title}`,
       "",
-      `- **\u89C6\u9891\u94FE\u63A5**\uFF1A[${ytUrl}](${ytUrl})`
+      `- **\u89C6\u9891\u94FE\u63A5**\uFF1A${ytUrl}`,
+      `- **\u5BFC\u51FA\u65E5\u671F**\uFF1A${(/* @__PURE__ */ new Date()).toISOString().slice(0, 16).replace("T", " ")}`,
+      ""
     ];
-    if (videoData.domain) lines.push(`- **\u4E3B\u9898\u9886\u57DF**\uFF1A${videoData.domain}`);
-    lines.push(`- **\u6574\u7406\u65E5\u671F**\uFF1A${(/* @__PURE__ */ new Date()).toISOString().slice(0, 16).replace("T", " ")}`, "");
-    if (videoData.chapters.length > 0) {
-      lines.push("## \u7AE0\u8282\u5BFC\u89C8", "");
-      for (const ch of videoData.chapters) {
-        const ts = formatTimestamp(ch.start);
-        lines.push(`- **[${ts}](${ytUrl}&t=${ch.start}s) ${ch.title}** \u2014 ${ch.summary}`);
-      }
-      lines.push("");
-    }
-    const starred = videoData.cues.filter((c) => starredIds.has(c.id));
-    if (starred.length > 0) {
-      lines.push("## \u91CD\u70B9\u539F\u53E5\u6458\u5F55", "");
-      for (const c of starred) {
-        const sec = Math.floor(c.start);
-        const ts = formatTimestamp(sec);
-        lines.push(`> **[${ts}](${ytUrl}&t=${sec}s)** ${c.zh || ""}`);
-        if (c.en && c.en !== c.zh) lines.push(`> *${c.en}*`);
-        lines.push("");
-      }
-    }
     if (notes.trim()) {
       lines.push("## \u968F\u5802\u7B14\u8BB0", "", notes.trim(), "");
     }
@@ -820,6 +802,25 @@ ${ctxText}
       lines.push("## \u968F\u5802\u95EE\u7B54\u8BB0\u5F55", "");
       for (const qa of qaHistory) {
         lines.push(`### Q (${qa.timestamp}): ${qa.question}`, "", qa.answer, "");
+      }
+    }
+    lines.push("## \u5B8C\u6574\u5B57\u5E55", "");
+    for (const c of videoData.cues) {
+      const sec = Math.max(0, Math.floor(c.start));
+      const ts = formatTimestamp(sec);
+      const starMark = starredIds.has(c.id) ? " \u2B50" : "";
+      const zh = (c.zh || "").trim();
+      const en = (c.en || "").trim();
+      if (langMode === "zh") {
+        lines.push(`**[${ts}](${ytUrl}&t=${sec}s)**${starMark} ${zh || en}`, "");
+      } else if (langMode === "en") {
+        lines.push(`**[${ts}](${ytUrl}&t=${sec}s)**${starMark} ${en || zh}`, "");
+      } else {
+        if (zh && en && zh !== en) {
+          lines.push(`**[${ts}](${ytUrl}&t=${sec}s)**${starMark} ${zh}  `, en, "");
+        } else {
+          lines.push(`**[${ts}](${ytUrl}&t=${sec}s)**${starMark} ${zh || en}`, "");
+        }
       }
     }
     const safeTitle = sanitizeNoteTitle(params.customTitle?.trim() || videoData.title, videoData.video_id);
@@ -912,6 +913,7 @@ ${body}`;
     let autoFollow = true;
     let loopCue = false;
     let subMode = "both";
+    let exportLangMode = "both";
     let preferFloatOverlay = false;
     let zhSize = 20;
     let enSize = 14;
@@ -1373,6 +1375,23 @@ ${body}`;
         placeholder: "\u5355\u5E93\u7528\u6237\u8BF7\u4FDD\u6301\u7559\u7A7A\uFF08\u81EA\u52A8\u5199\u5165\u5F53\u524D\u6253\u5F00\u7684\u5E93\uFF09",
         onKeydown: onObsKeydown
       });
+      const makeLangBtn = (mode, label) => h(
+        "button",
+        {
+          type: "button",
+          className: `sf-btn ${exportLangMode === mode ? "sf-btn-active" : ""}`,
+          onClick: () => {
+            exportLangMode = mode;
+            ui.obsLangBoth.classList.toggle("sf-btn-active", mode === "both");
+            ui.obsLangZh.classList.toggle("sf-btn-active", mode === "zh");
+            ui.obsLangEn.classList.toggle("sf-btn-active", mode === "en");
+          }
+        },
+        [label]
+      );
+      ui.obsLangBoth = makeLangBtn("both", "\u4E2D\u82F1\u53CC\u8BED\u5168\u6587");
+      ui.obsLangZh = makeLangBtn("zh", "\u4EC5\u4E2D\u6587\u5168\u6587");
+      ui.obsLangEn = makeLangBtn("en", "\u4EC5\u82F1\u6587\u5168\u6587");
       ui.obsidianBackdrop = h(
         "div",
         {
@@ -1383,11 +1402,15 @@ ${body}`;
         },
         [
           h("div", { className: "sf-modal" }, [
-            h("div", { style: { fontWeight: "700", fontSize: "15px" }, text: "\u{1F4D3} \u5B58\u5165 Obsidian" }),
+            h("div", { style: { fontWeight: "700", fontSize: "15px" }, text: "\u{1F4D3} \u5B58\u5165 Obsidian\uFF08\u5B8C\u6574\u5B57\u5E55\uFF09" }),
             h("div", {
               style: { fontSize: "11.5px", color: "#94a3b8", lineHeight: "1.45" },
-              text: "\u81EA\u52A8\u8BB0\u4F4F\u4F60\u4E0A\u6B21\u4F7F\u7528\u7684\u5B50\u6587\u4EF6\u5939\uFF0C\u652F\u6301\u5FAE\u8C03\u7B14\u8BB0\u6807\u9898\uFF0C\u6309\u56DE\u8F66\u5373\u53EF\u76F4\u63A5\u5199\u5165\uFF1A"
+              text: "\u5C06\u5168\u7247\u5B8C\u6574\u5B57\u5E55\uFF08\u5E26\u65F6\u95F4\u6233\u8DF3\u8F6C\uFF09\u76F4\u63A5\u5199\u5165 Obsidian\uFF0C\u4E0D\u505A\u5220\u51CF\u603B\u7ED3\uFF1A"
             }),
+            h("div", { className: "sf-field" }, [
+              h("label", { text: "\u5BFC\u51FA\u5B57\u5E55\u8BED\u8A00" }),
+              h("div", { className: "sf-ctrl-group" }, [ui.obsLangBoth, ui.obsLangZh, ui.obsLangEn])
+            ]),
             h("div", { className: "sf-field" }, [h("label", { text: "\u7B14\u8BB0\u6587\u4EF6\u540D" }), ui.obsTitle]),
             h("div", { className: "sf-field" }, [
               h("label", { text: "\u4FDD\u5B58\u5230\u5B50\u6587\u4EF6\u5939 (\u53EF\u9009\uFF0C\u4E0D\u5B58\u5728\u4F1A\u81EA\u52A8\u521B\u5EFA)" }),
@@ -1982,9 +2005,10 @@ ${body}`;
         qaHistory,
         vaultName,
         folderPath,
-        customTitle
+        customTitle,
+        langMode: exportLangMode
       });
-      showToast("\u{1F4D3} \u5DF2\u901A\u8FC7\u526A\u8D34\u677F\u5B8C\u6574\u5199\u5165 Obsidian\uFF01");
+      showToast(`\u{1F4D3} \u5DF2\u5C06\u5168\u7247 ${videoData.cues.length} \u6761\u5B8C\u6574\u5B57\u5E55\u5199\u5165 Obsidian\uFF01`);
     }
     const initVid = getWatchVideoId();
     if (initVid) onVideoChanged(initVid);

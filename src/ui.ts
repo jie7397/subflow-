@@ -8,6 +8,7 @@ import {
   downloadMarkdownNote,
   openInObsidianApp,
   sanitizeNoteTitle,
+  TranscriptExportLang,
 } from "./exporter";
 import {
   askContextTutor,
@@ -29,6 +30,7 @@ export function startSubFlowContentUI(): void {
   let autoFollow = true;
   let loopCue = false;
   let subMode: "both" | "zh" | "en" = "both";
+  let exportLangMode: TranscriptExportLang = "both";
   let preferFloatOverlay = false;
   let zhSize = 20;
   let enSize = 14;
@@ -545,6 +547,26 @@ export function startSubFlowContentUI(): void {
       onKeydown: onObsKeydown,
     });
 
+    const makeLangBtn = (mode: TranscriptExportLang, label: string) =>
+      h(
+        "button",
+        {
+          type: "button",
+          className: `sf-btn ${exportLangMode === mode ? "sf-btn-active" : ""}`,
+          onClick: () => {
+            exportLangMode = mode;
+            ui.obsLangBoth.classList.toggle("sf-btn-active", mode === "both");
+            ui.obsLangZh.classList.toggle("sf-btn-active", mode === "zh");
+            ui.obsLangEn.classList.toggle("sf-btn-active", mode === "en");
+          },
+        },
+        [label]
+      );
+
+    ui.obsLangBoth = makeLangBtn("both", "中英双语全文");
+    ui.obsLangZh = makeLangBtn("zh", "仅中文全文");
+    ui.obsLangEn = makeLangBtn("en", "仅英文全文");
+
     ui.obsidianBackdrop = h(
       "div",
       {
@@ -555,11 +577,15 @@ export function startSubFlowContentUI(): void {
       },
       [
         h("div", { className: "sf-modal" }, [
-          h("div", { style: { fontWeight: "700", fontSize: "15px" }, text: "📓 存入 Obsidian" }),
+          h("div", { style: { fontWeight: "700", fontSize: "15px" }, text: "📓 存入 Obsidian（完整字幕）" }),
           h("div", {
             style: { fontSize: "11.5px", color: "#94a3b8", lineHeight: "1.45" },
-            text: "自动记住你上次使用的子文件夹，支持微调笔记标题，按回车即可直接写入：",
+            text: "将全片完整字幕（带时间戳跳转）直接写入 Obsidian，不做删减总结：",
           }),
+          h("div", { className: "sf-field" }, [
+            h("label", { text: "导出字幕语言" }),
+            h("div", { className: "sf-ctrl-group" }, [ui.obsLangBoth, ui.obsLangZh, ui.obsLangEn]),
+          ]),
           h("div", { className: "sf-field" }, [h("label", { text: "笔记文件名" }), ui.obsTitle]),
           h("div", { className: "sf-field" }, [
             h("label", { text: "保存到子文件夹 (可选，不存在会自动创建)" }),
@@ -1223,8 +1249,9 @@ export function startSubFlowContentUI(): void {
       vaultName,
       folderPath,
       customTitle,
+      langMode: exportLangMode,
     });
-    showToast("📓 已通过剪贴板完整写入 Obsidian！");
+    showToast(`📓 已将全片 ${videoData.cues.length} 条完整字幕写入 Obsidian！`);
   }
 
   const initVid = getWatchVideoId();
