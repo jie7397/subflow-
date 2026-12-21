@@ -13,8 +13,9 @@ import {
   translateCueBatch,
 } from "./pipeline";
 import { saveCachedVideo } from "./storage";
-import { httpPostAudioWhisper } from "./transport";
-import { CachedVideoData, RawSegment, SubFlowSettings, SubtitleCue } from "./types";
+import { httpGetBinary, httpPostAudioWhisper } from "./transport";
+import { CachedVideoData, RawSegment, SubFlowSettings } from "./types";
+import { downloadHlsAudioPlaylistBuffer } from "./vtt_hls";
 
 function resolveAsrCredentials(cfg: SubFlowSettings): { endpoint: string; apiKey: string; model: string } {
   const hasDedicatedAsrKey = Boolean(cfg.asrApiKey.trim());
@@ -116,18 +117,21 @@ async function resampleToMono12k(audioBuffer: AudioBuffer): Promise<Float32Array
 
 export async function runDirectAudioAsrPipeline(params: {
   videoId: string;
+  sourceUrl?: string;
   title: string;
   author: string;
   audioUrl: string;
+  isHlsAudioPlaylist?: boolean;
   cfg: SubFlowSettings;
   isCancelled?: () => boolean;
   onProgress: (data: CachedVideoData, done: number, total: number, stage: string) => void;
 }): Promise<CachedVideoData> {
-  const { videoId, title, author, audioUrl, cfg, isCancelled, onProgress } = params;
+  const { videoId, sourceUrl, title, author, audioUrl, isHlsAudioPlaylist, cfg, isCancelled, onProgress } = params;
   const asrCred = resolveAsrCredentials(cfg);
 
   const videoObj: CachedVideoData = {
     video_id: videoId,
+    source_url: sourceUrl,
     title: title || videoId,
     author,
     domain: "语音识别中",
@@ -140,11 +144,10 @@ export async function runDirectAudioAsrPipeline(params: {
   };
 
   onProgress(videoObj, 0, 1, "downloading_audio");
-  const resp = await fetch(audioUrl);
-  if (!resp.ok) {
-    throw new Error(`音频流直拉受限 (${resp.status})`);
-  }
-  const rawAudioBytes = await resp.arrayBuffer();
+  const rawAudioBytes =
+    isHlsAudioPlaylist || /\.m3u8(\?|$)/i.test(audioUrl)
+      ? await downloadHlsAudioPlaylistBuffer(audioUrl)
+      : await httpGetBinary(audioUrl);
 
   const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const actx = new AudioCtx();
@@ -246,13 +249,14 @@ export async function runDirectAudioAsrPipeline(params: {
 export function startLiveElementAsr(params: {
   videoEl: HTMLVideoElement;
   videoId: string;
+  sourceUrl?: string;
   title: string;
   author: string;
   cfg: SubFlowSettings;
   onUpdate: (data: CachedVideoData) => void;
   onError: (msg: string) => void;
 }): () => void {
-  const { videoEl, videoId, title, author, cfg, onUpdate, onError } = params;
+  const { videoEl, videoId, sourceUrl, title, author, cfg, onUpdate, onError } = params;
   let stopped = false;
   let recorder: MediaRecorder | null = null;
   let sliceTimer: number | null = null;
@@ -280,6 +284,7 @@ export function startLiveElementAsr(params: {
 
       const videoObj: CachedVideoData = {
         video_id: videoId,
+        source_url: sourceUrl,
         title: title || videoId,
         author,
         domain: "实时听写同传",

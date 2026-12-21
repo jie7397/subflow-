@@ -280,6 +280,7 @@ export async function generateChapters(
 
 export async function runCaptionTranslationPipeline(params: {
   videoId: string;
+  sourceUrl?: string;
   title: string;
   author: string;
   rawSegments: RawSegment[];
@@ -288,7 +289,7 @@ export async function runCaptionTranslationPipeline(params: {
   isCancelled?: () => boolean;
   onProgress: (data: CachedVideoData, doneBatches: number, totalBatches: number) => void;
 }): Promise<CachedVideoData> {
-  const { videoId, title, author, rawSegments, isGenerated, cfg, isCancelled, onProgress } = params;
+  const { videoId, sourceUrl, title, author, rawSegments, isGenerated, cfg, isCancelled, onProgress } = params;
   const cues = mergeRawSegments(rawSegments, isGenerated);
   const batchSize = 26;
   const batches: SubtitleCue[][] = [];
@@ -298,6 +299,7 @@ export async function runCaptionTranslationPipeline(params: {
 
   const videoObj: CachedVideoData = {
     video_id: videoId,
+    source_url: sourceUrl,
     title: title || videoId,
     author,
     domain: "识别领域中...",

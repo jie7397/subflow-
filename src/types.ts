@@ -44,6 +44,7 @@ export interface ChapterItem {
 
 export interface CachedVideoData {
   video_id: string;
+  source_url?: string;
   title: string;
   author: string;
   domain: string;
@@ -64,8 +65,11 @@ export interface QARecord {
 export interface ExtractedPageMedia {
   title: string;
   author: string;
+  source_url?: string;
   no_captions?: boolean;
   is_generated: boolean;
   raw_transcript: RawSegment[];
   audio_stream_url?: string | null;
+  hls_master_url?: string | null;
+  vtt_urls?: string[];
 }

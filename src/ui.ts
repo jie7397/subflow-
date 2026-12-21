@@ -1241,6 +1241,15 @@ export function startSubFlowContentUI(): void {
     showToast(`📓 已将全片 ${videoData.cues.length} 条完整字幕写入 Obsidian！`);
   }
 
+  if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (msg && msg.type === "SUBFLOW_ACTIVATE_PAGE_VIDEO") {
+        runTranslateFlow(false);
+        sendResponse({ ok: true });
+      }
+    });
+  }
+
   const initVid = getWatchVideoId();
   if (initVid) onVideoChanged(initVid);
 }

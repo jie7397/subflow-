@@ -46,6 +46,23 @@ document.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((btn) => {
   });
 });
 
+document.getElementById("activate-btn")?.addEventListener("click", () => {
+  if (typeof chrome !== "undefined" && chrome.tabs) {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      const tabId = tabs[0]?.id;
+      const st = document.getElementById("status");
+      if (!tabId) return;
+      chrome.tabs.sendMessage(tabId, { type: "SUBFLOW_ACTIVATE_PAGE_VIDEO" }, () => {
+        if (chrome.runtime.lastError) {
+          if (st) st.textContent = "💡 请先刷新目标视频页面后再点击启用";
+          return;
+        }
+        if (st) st.textContent = "🎬 已在当前页面视频启动 SubFlow！";
+      });
+    });
+  }
+});
+
 document.getElementById("save-btn")?.addEventListener("click", async () => {
   await saveSettings({
     llmBaseUrl: el("llm-base").value,

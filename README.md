@@ -1,8 +1,19 @@
-# SubFlow — 纯前端 AI 双语视频伴学浏览器插件 (Chrome / Edge)
+# SubFlow — 全网通用纯前端 AI 双语视频伴学浏览器插件 (Chrome / Edge)
 
 **SubFlow** 是一款专为电脑端浏览器（**Chrome / Edge / Arc / Brave**，Manifest V3）打造的 **100% 纯前端（零后端服务器）** 开源 AI 视频伴学扩展。
 
-无需部署任何后端服务，只需填入你自己的大模型 API Key（内置 **硅基流动免 VPN 一键预设**，同时兼容 DeepSeek / OpenAI / Gemini / 本地 Ollama 等接口），即可在桌面端 YouTube（`www.youtube.com`）直接挂载专业术语精校版中英双语字幕、无字幕视频语音识别、章节导览、随堂上下文 AI 助教，并一键导入 **Obsidian**。
+无需部署任何后端服务，只需填入你自己的大模型 API Key（内置 **硅基流动免 VPN 一键预设**，兼容 DeepSeek / OpenAI / Gemini / 本地 Ollama），即可在 **YouTube、Coursera、X (Twitter)、Bilibili 及任意网页 HTML5 视频（含嵌套 iframe）** 上一键生成专业精校中英双语字幕、无字幕视频语音识别、随堂 AI 助教，并将**一字不差的全片完整字幕**一键写入 **Obsidian**。
+
+---
+
+## 支持平台与三档自适应机制
+
+- **YouTube（`www.youtube.com`）**：原生嵌入「视频正下方无遮挡双语字幕台 + 右侧伴学面板」，不挡 PPT 底部的代码与公式，全屏时自动切换毛玻璃悬浮字幕。
+- **Coursera（`www.coursera.org`）与公开课平台（edX / Udemy / Vimeo 等）**：自动读取网页 `<track>` / Video.js `textTracks` / `.vtt` 字幕轨，十几秒并发精翻全片。
+- **X / Twitter（`x.com`）**：
+  - 若推文视频 HLS 流内置 `.vtt` 字幕轨，自动直接提取精翻；
+  - 若为**无字幕生肉推文视频**，自动从推文接口或 HLS `.m3u8` 提取轻量低码率音轨（`mp4` / `fMP4` 音频流），通过硅基流动免费 `SenseVoiceSmall` 语音识别 + `DeepSeek` 一次性生成全片双语字幕，导出 Obsidian 时自动附带推文精确链接与作者信息！
+- **任意其他网页 `<video>`**：采用 `Shadow DOM` 样式隔离（绝不污染原网页排版），自动过滤静音背景小动图；鼠标悬停在视频上时右上角浮现 **`SubFlow ✨ 双语字幕`** 按钮（也可点浏览器右上角扩展图标一键唤起），支持**自由拖拽悬浮双语字幕条 + 伴学侧边抽屉**，遇到加密分片流自动兜底切换为实时音频流听写。
 
 ---
 

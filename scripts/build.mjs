@@ -30,6 +30,7 @@ await Promise.all([
     bundle: true,
     format: "iife",
     target: "es2022",
+    loader: { ".css": "text" },
     outfile: resolve(EXT_DIR, "content.js"),
   }),
   build({
@@ -49,11 +50,11 @@ for (const sz of [16, 48, 128]) {
 
 const manifest = {
   manifest_version: 3,
-  name: "SubFlow · AI 双语视频伴学扩展",
+  name: "SubFlow · 全网 AI 双语视频伴学扩展",
   short_name: "SubFlow",
-  version: "0.3.4",
+  version: "0.4.0",
   description:
-    "纯前端 AI 双语字幕、无字幕视频语音识别、章节导览、随堂上下文 AI 助教与一键导出 Obsidian（零后端服务器，支持硅基流动/DeepSeek/OpenAI/Gemini）。",
+    "支持 YouTube、Coursera、X/Twitter、B站及任意网页视频的纯前端 AI 双语字幕、无字幕语音识别、随堂 AI 助教与完整字幕导入 Obsidian。",
   icons: {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -62,7 +63,7 @@ const manifest = {
   permissions: ["storage"],
   host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
   action: {
-    default_title: "SubFlow 设置",
+    default_title: "SubFlow 双语视频伴学",
     default_popup: "popup.html",
     default_icon: {
       "16": "icons/icon16.png",
@@ -74,20 +75,21 @@ const manifest = {
   },
   content_scripts: [
     {
-      matches: ["https://www.youtube.com/*"],
+      matches: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
       js: ["page_bridge.js"],
       run_at: "document_start",
       world: "MAIN",
+      all_frames: true,
     },
     {
-      matches: ["https://www.youtube.com/*"],
-      css: ["styles.css"],
+      matches: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
       js: ["content.js"],
       run_at: "document_idle",
+      all_frames: true,
     },
   ],
 };
 
 writeFileSync(resolve(EXT_DIR, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
 
-console.log("✅ Built desktop MV3 extension -> dist/extension/ (v0.3.4)");
+console.log("✅ Built universal desktop MV3 extension -> dist/extension/ (v0.4.0)");

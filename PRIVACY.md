@@ -20,12 +20,11 @@
 - **Subtitles & Study Notes**: Generated bilingual transcripts, chapters, bookmarks, and notes are cached strictly locally in your browser's `IndexedDB` and `localStorage`.
 
 ### 2. Third-Party API Requests (Bring Your Own Key)
-When you explicitly trigger subtitle translation, captionless speech recognition (ASR), or AI tutor Q&A on a YouTube video (`https://www.youtube.com/*`), your browser sends the video's transcript text or sliced audio directly to the **AI API provider endpoint that you configured** (e.g., SiliconFlow, DeepSeek, OpenAI, Google Gemini, Groq, or your local `localhost` inference server). These requests are governed by the privacy policy of your chosen API provider.
+When you explicitly trigger subtitle translation, captionless speech recognition (ASR), or AI tutor Q&A on a webpage video (such as YouTube, Coursera, X/Twitter, Bilibili, or other HTML5 video sites), your browser sends the video's transcript text or sliced audio directly to the **AI API provider endpoint that you configured** (e.g., SiliconFlow, DeepSeek, OpenAI, Google Gemini, Groq, or your local `localhost` inference server). These requests are governed by the privacy policy of your chosen API provider.
 
 ### 3. Permissions Justification
 - **`storage`**: Used solely to save your API endpoint configuration and UI preferences locally in your browser.
-- **`host_permissions` (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`)**: Required because SubFlow is a Bring-Your-Own-Key (BYOK) extension allowing users to connect to any OpenAI-compatible cloud provider or local LLM/Whisper server (`localhost`) from the Manifest V3 background service worker without CORS/CSP blockage.
-- **Content Scripts on `https://www.youtube.com/*`**: Used solely to read video captions/playback timestamps and render the bilingual subtitle stage and companion study sidebar on YouTube watch pages.
+- **`host_permissions` & Content Scripts (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`)**: Required so SubFlow can detect HTML5 `<video>` elements and caption/audio tracks across learning platforms and video websites (e.g., YouTube, Coursera, X/Twitter, university portals) in an isolated Shadow DOM, and connect directly to any user-configured OpenAI-compatible cloud or `localhost` LLM/ASR API endpoint without CORS/CSP blockage.
 
 ### 4. Contact
 For questions or open-source audits, please open an issue at: https://github.com/jie7397/subflow-

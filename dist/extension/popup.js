@@ -104,6 +104,22 @@
       if (p.asrModel) el("asr-model").value = p.asrModel;
     });
   });
+  document.getElementById("activate-btn")?.addEventListener("click", () => {
+    if (typeof chrome !== "undefined" && chrome.tabs) {
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        const tabId = tabs[0]?.id;
+        const st = document.getElementById("status");
+        if (!tabId) return;
+        chrome.tabs.sendMessage(tabId, { type: "SUBFLOW_ACTIVATE_PAGE_VIDEO" }, () => {
+          if (chrome.runtime.lastError) {
+            if (st) st.textContent = "\u{1F4A1} \u8BF7\u5148\u5237\u65B0\u76EE\u6807\u89C6\u9891\u9875\u9762\u540E\u518D\u70B9\u51FB\u542F\u7528";
+            return;
+          }
+          if (st) st.textContent = "\u{1F3AC} \u5DF2\u5728\u5F53\u524D\u9875\u9762\u89C6\u9891\u542F\u52A8 SubFlow\uFF01";
+        });
+      });
+    }
+  });
   document.getElementById("save-btn")?.addEventListener("click", async () => {
     await saveSettings({
       llmBaseUrl: el("llm-base").value,

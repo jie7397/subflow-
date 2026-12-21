@@ -33,6 +33,15 @@ export function sanitizeNoteTitle(rawTitle: string, fallbackId = "note"): string
 
 export type TranscriptExportLang = "both" | "zh" | "en";
 
+function buildTimestampLink(baseUrl: string, sec: number, isYoutube: boolean): string {
+  const ts = formatTimestamp(sec);
+  if (isYoutube) {
+    const sep = baseUrl.includes("?") ? "&" : "?";
+    return `[${ts}](${baseUrl}${sep}t=${sec}s)`;
+  }
+  return `[${ts}](${baseUrl})`;
+}
+
 export function buildMarkdownContent(params: {
   videoData: CachedVideoData;
   starredIds: Set<number>;
@@ -43,14 +52,22 @@ export function buildMarkdownContent(params: {
 }): { filename: string; noteTitle: string; content: string } {
   const { videoData, starredIds, notes, qaHistory } = params;
   const langMode: TranscriptExportLang = params.langMode || "both";
-  const ytUrl = `https://www.youtube.com/watch?v=${videoData.video_id}`;
+  const isYoutube =
+    Boolean(videoData.source_url && videoData.source_url.includes("youtube.com")) ||
+    (!videoData.source_url && /^[a-zA-Z0-9_-]{11}$/.test(videoData.video_id));
+  const videoUrl =
+    videoData.source_url ||
+    (isYoutube ? `https://www.youtube.com/watch?v=${videoData.video_id}` : location.href);
+
   const lines: string[] = [
     `# ${params.customTitle?.trim() || videoData.title}`,
     "",
-    `- **视频链接**：${ytUrl}`,
-    `- **导出日期**：${new Date().toISOString().slice(0, 16).replace("T", " ")}`,
-    "",
+    `- **视频链接**：${videoUrl}`,
   ];
+  if (videoData.author) {
+    lines.push(`- **作者 / 来源**：${videoData.author}`);
+  }
+  lines.push(`- **导出日期**：${new Date().toISOString().slice(0, 16).replace("T", " ")}`, "");
 
   if (notes.trim()) {
     lines.push("## 随堂笔记", "", notes.trim(), "");
@@ -66,20 +83,20 @@ export function buildMarkdownContent(params: {
   lines.push("## 完整字幕", "");
   for (const c of videoData.cues) {
     const sec = Math.max(0, Math.floor(c.start));
-    const ts = formatTimestamp(sec);
+    const tsLink = buildTimestampLink(videoUrl, sec, isYoutube);
     const starMark = starredIds.has(c.id) ? " ⭐" : "";
     const zh = (c.zh || "").trim();
     const en = (c.en || "").trim();
 
     if (langMode === "zh") {
-      lines.push(`**[${ts}](${ytUrl}&t=${sec}s)**${starMark} ${zh || en}`, "");
+      lines.push(`**${tsLink}**${starMark} ${zh || en}`, "");
     } else if (langMode === "en") {
-      lines.push(`**[${ts}](${ytUrl}&t=${sec}s)**${starMark} ${en || zh}`, "");
+      lines.push(`**${tsLink}**${starMark} ${en || zh}`, "");
     } else {
       if (zh && en && zh !== en) {
-        lines.push(`**[${ts}](${ytUrl}&t=${sec}s)**${starMark} ${zh}  `, en, "");
+        lines.push(`**${tsLink}**${starMark} ${zh}  `, en, "");
       } else {
-        lines.push(`**[${ts}](${ytUrl}&t=${sec}s)**${starMark} ${zh || en}`, "");
+        lines.push(`**${tsLink}**${starMark} ${zh || en}`, "");
       }
     }
   }

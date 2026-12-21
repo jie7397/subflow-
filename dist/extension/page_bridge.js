@@ -8,7 +8,84 @@
     window.__SUBFLOW_BRIDGE_INSTALLED__ = true;
     const potByVid = {};
     const timedtextUrlByVid = {};
+    const genericVttUrls = /* @__PURE__ */ new Set();
+    const genericM3u8Urls = /* @__PURE__ */ new Set();
+    const xVariantsByKey = {};
+    const isXHost = /(^|\.)(x|twitter)\.com$/i.test(location.hostname);
+    const isYoutubeHost = /(^|\.)youtube\.com$/i.test(location.hostname);
+    function extractMediaIdFromTwimgUrl(u) {
+      const m = u.match(/(?:amplify_video|ext_tw_video|tweet_video)(?:_thumb)?\/(\d{8,})/);
+      return m ? m[1] : null;
+    }
+    function recordGenericMediaUrl(rawUrl) {
+      if (!rawUrl) return;
+      const s = String(rawUrl);
+      if (!s || s.startsWith("data:")) return;
+      try {
+        const full = new URL(s, location.href).toString();
+        if (/\.(vtt|srt)(\?|#|$)/i.test(full) || /subtitleAssetProxy|\/subtitles?\/|timedtext|captions?\.vtt/i.test(full)) {
+          genericVttUrls.add(full);
+        }
+        if (/\.m3u8(\?|#|$)/i.test(full)) {
+          genericM3u8Urls.add(full);
+          const mid = extractMediaIdFromTwimgUrl(full);
+          if (mid) {
+            xVariantsByKey[mid] = { ...xVariantsByKey[mid] || {}, m3u8Url: full };
+          }
+        }
+        if (isXHost && /video\.twimg\.com\/.*\.mp4(\?|$)/i.test(full)) {
+          const mid = extractMediaIdFromTwimgUrl(full);
+          if (mid && !xVariantsByKey[mid]?.mp4Url) {
+            xVariantsByKey[mid] = { ...xVariantsByKey[mid] || {}, mp4Url: full };
+          }
+        }
+      } catch {
+      }
+    }
+    function indexXGraphqlVariants(node, currentTweetId = null) {
+      if (!node || typeof node !== "object") return;
+      const isMediaEntity = Boolean(node.video_info);
+      const nextTweetId = !isMediaEntity ? typeof node.rest_id === "string" && /^\d{10,}$/.test(node.rest_id) ? node.rest_id : typeof node.id_str === "string" && /^\d{10,}$/.test(node.id_str) && (node.full_text || node.extended_entities) ? node.id_str : currentTweetId : currentTweetId;
+      const variants = node.video_info?.variants;
+      if (Array.isArray(variants) && variants.length > 0) {
+        const mp4s = variants.filter((v) => v && v.content_type === "video/mp4" && typeof v.url === "string").sort((a, b) => (Number(a.bitrate) || 9999999) - (Number(b.bitrate) || 9999999));
+        const hls = variants.find(
+          (v) => v && typeof v.url === "string" && /\.m3u8(\?|$)/i.test(v.url)
+        );
+        const mp4Url = mp4s[0]?.url;
+        const m3u8Url = hls?.url;
+        if (m3u8Url) genericM3u8Urls.add(m3u8Url);
+        const mediaId = extractMediaIdFromTwimgUrl(mp4Url || "") || extractMediaIdFromTwimgUrl(m3u8Url || "") || (typeof node.id_str === "string" ? node.id_str : null);
+        const entry = { mp4Url, m3u8Url };
+        if (nextTweetId) xVariantsByKey[nextTweetId] = { ...xVariantsByKey[nextTweetId] || {}, ...entry };
+        if (mediaId) xVariantsByKey[mediaId] = { ...xVariantsByKey[mediaId] || {}, ...entry };
+        if (typeof node.id_str === "string") {
+          xVariantsByKey[node.id_str] = { ...xVariantsByKey[node.id_str] || {}, ...entry };
+        }
+      }
+      if (Array.isArray(node)) {
+        for (const item of node) indexXGraphqlVariants(item, nextTweetId);
+      } else {
+        for (const k of Object.keys(node)) {
+          indexXGraphqlVariants(node[k], nextTweetId);
+        }
+      }
+    }
+    function inspectPotentialXApiResponse(urlStr, getText) {
+      if (!isXHost) return;
+      if (!/\/i\/api\/graphql\/|\/1\.1\/statuses\/|TweetDetail|TweetResult|Timeline|Bookmarks/i.test(urlStr)) {
+        return;
+      }
+      getText().then((txt) => {
+        if (!txt || !txt.includes("video_info")) return;
+        const parsed = JSON.parse(txt);
+        indexXGraphqlVariants(parsed, null);
+      }).catch(() => {
+      });
+    }
     function recordTimedTextUrl(rawUrl) {
+      recordGenericMediaUrl(rawUrl);
+      if (!isYoutubeHost) return;
       try {
         if (!rawUrl || !String(rawUrl).includes("/api/timedtext")) return;
         const u = new URL(String(rawUrl), location.origin);
@@ -23,17 +100,39 @@
     }
     const origOpen = XMLHttpRequest.prototype.open;
     XMLHttpRequest.prototype.open = function(method, url, ...rest) {
-      recordTimedTextUrl(url);
+      const uStr = String(url || "");
+      recordTimedTextUrl(uStr);
+      if (isXHost && /\/i\/api\/graphql\/|\/1\.1\//i.test(uStr)) {
+        this.addEventListener("load", () => {
+          try {
+            if (typeof this.responseText === "string" && this.responseText.includes("video_info")) {
+              indexXGraphqlVariants(JSON.parse(this.responseText), null);
+            }
+          } catch {
+          }
+        });
+      }
       return origOpen.call(this, method, url, ...rest);
     };
     const origFetch = window.fetch;
     window.fetch = function(input, init) {
+      let urlStr = "";
       try {
-        const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input?.url;
+        urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input?.url || "";
         recordTimedTextUrl(urlStr);
       } catch {
       }
-      return origFetch.call(this, input, init);
+      const p = origFetch.call(this, input, init);
+      if (isXHost && urlStr) {
+        p.then((res) => {
+          try {
+            inspectPotentialXApiResponse(urlStr, () => res.clone().text());
+          } catch {
+          }
+        }).catch(() => {
+        });
+      }
+      return p;
     };
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     function extractBalancedJson(html, varName) {
@@ -323,7 +422,39 @@
     }
     window.__SUBFLOW_EXTRACT_MEDIA__ = extractForVideo;
     window.addEventListener("message", async (ev) => {
-      if (!ev.data || ev.data.source !== "SUBFLOW_CONTENT_REQ") return;
+      if (!ev.data || typeof ev.data.source !== "string") return;
+      if (ev.data.source === "SUBFLOW_GENERIC_PROBE_REQ") {
+        const { reqId: reqId2, tweetId, mediaId } = ev.data;
+        try {
+          if (typeof performance !== "undefined" && typeof performance.getEntriesByType === "function") {
+            for (const entry of performance.getEntriesByType("resource")) {
+              recordGenericMediaUrl(entry.name);
+            }
+          }
+          const matchedX = mediaId && xVariantsByKey[mediaId] || tweetId && xVariantsByKey[tweetId] || null;
+          window.postMessage(
+            {
+              source: "SUBFLOW_GENERIC_PROBE_RES",
+              reqId: reqId2,
+              ok: true,
+              payload: {
+                vttUrls: [...genericVttUrls],
+                m3u8Urls: [...genericM3u8Urls],
+                xMp4Url: matchedX?.mp4Url || null,
+                xM3u8Url: matchedX?.m3u8Url || null
+              }
+            },
+            "*"
+          );
+        } catch (err) {
+          window.postMessage(
+            { source: "SUBFLOW_GENERIC_PROBE_RES", reqId: reqId2, ok: false, error: err?.message || String(err) },
+            "*"
+          );
+        }
+        return;
+      }
+      if (ev.data.source !== "SUBFLOW_CONTENT_REQ") return;
       const { reqId, videoId } = ev.data;
       try {
         const payload = await extractForVideo(videoId);
